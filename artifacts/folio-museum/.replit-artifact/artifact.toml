@@ -1,0 +1,28 @@
+kind = "web"
+previewPath = "/"
+title = "Лист — книги и искусство"
+description = "Личное пространство для чтения и изучения искусства: библиотека с прогрессом и таймером, дневник, музейные уроки, мини-викторины и статистика. Данные MVP сохраняются в браузере."
+version = "1.0.0"
+id = "artifacts/folio-museum"
+router = "path"
+
+[[services]]
+name = "web"
+paths = [ "/" ]
+localPort = 19043
+
+[services.development]
+run = "pnpm --filter @workspace/folio-museum run dev"
+
+[services.production]
+build = [ "pnpm", "--filter", "@workspace/folio-museum", "run", "build" ]
+serve = "static"
+publicDir = "artifacts/folio-museum/dist/public"
+
+[[services.production.rewrites]]
+from = "/*"
+to = "/index.html"
+
+[services.env]
+PORT = "19043"
+BASE_PATH = "/"

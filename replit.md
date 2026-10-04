@@ -1,6 +1,6 @@
-# [Project name]
+# Лист — книги и искусство
 
-_Replace the heading above with the project's name, and this line with one sentence describing what this app does for users._
+Адаптивное личное пространство, которое объединяет книжный трекер, дневник чтения и короткие уроки с мини-викторинами по искусству.
 
 ## Run & Operate
 
@@ -22,15 +22,21 @@ _Replace the heading above with the project's name, and this line with one sente
 
 ## Where things live
 
-_Populate as you build — short repo map plus pointers to the source-of-truth file for DB schema, API contracts, theme files, etc._
+- `artifacts/folio-museum/` — основной React + Vite веб-сайт.
+- `artifacts/folio-museum/src/pages/` — страницы приложения.
+- `artifacts/folio-museum/src/components/` — навигация и повторно используемые блоки.
+- `artifacts/folio-museum/src/lib/store.tsx` — demo-данные и сохранение пользовательского состояния в localStorage.
 
 ## Architecture decisions
 
-_Populate as you build — non-obvious choices a reader couldn't infer from the code (3-5 bullets)._
+- MVP хранит книги, прогресс, дневник, сессии чтения, цели, полки и прохождение уроков только в браузере; аккаунтов и облачной синхронизации нет.
+- Внешний каталог книг, платный AI и сторонние API не подключать без отдельного запроса.
+- Сохранять обе части продукта вместе: чтение и библиотеку, а также музей, обучение искусству и мини-игры.
+- Считать достижения и streak результатом действий пользователя, а не постоянными декоративными числами.
 
 ## Product
 
-_Describe the high-level user-facing capabilities of this app once they exist._
+Пользователь ведёт библиотеку с четырьмя статусами и собственными полками, отмечает прогресс, сохраняет таймер-сессии и записи дневника, изучает демонстрационный курс по Возрождению, проходит викторину и смотрит личную статистику. Демонстрационные данные можно заменить; обложки сжимаются и остаются в localStorage.
 
 ## User preferences
 
