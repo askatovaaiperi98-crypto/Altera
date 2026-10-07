@@ -1,19 +1,37 @@
-import { type ReactNode } from "react";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { useEffect, useRef, type ReactNode } from "react";
+import { QueryClient, QueryClientProvider, useQueryClient } from "@tanstack/react-query";
+import { ClerkProvider, SignIn, SignUp, useAuth, useClerk } from "@clerk/react";
+import { publishableKeyFromHost } from "@clerk/react/internal";
+import { ruRU } from "@clerk/localizations";
+import { shadcn } from "@clerk/themes";
 import { ErrorBoundary } from "@/components/error-boundary";
 import { Toaster } from "@/components/ui/toaster";
 import { TooltipProvider } from "@/components/ui/tooltip";
-import { Route, Switch, useLocation, Router as WouterRouter } from "wouter";
+import "@/components/auth.css";
+import { Link, Route, Switch, useLocation, Router as WouterRouter } from "wouter";
 import BookMetadataPanel from "@/components/BookMetadataPanel";
 import Shell from "@/components/Shell";
 import ArtStreakCard from "@/components/ArtStreakCard";
 import PictureOfDay from "@/components/PictureOfDay";
 import ShelfManager from "@/components/ShelfManager";
+import AdminPanel from "@/components/AdminPanel";
 import Pages from "@/pages/Pages";
 import AddBookForm from "@/pages/AddBookForm";
 import { StoreProvider } from "@/lib/store";
+import { useGetCurrentUser } from "@workspace/api-client-react";
 
 const queryClient = new QueryClient();
+const basePath = import.meta.env.BASE_URL.replace(/\/$/, "");
+const clerkPubKey = publishableKeyFromHost(
+  window.location.hostname,
+  import.meta.env.VITE_CLERK_PUBLISHABLE_KEY,
+);
+const clerkProxyUrl = import.meta.env.VITE_CLERK_PROXY_URL;
+
+if (!clerkPubKey) {
+  throw new Error("Missing VITE_CLERK_PUBLISHABLE_KEY");
+}
+
 const Home=()=> <><Pages page="home"/><PictureOfDay/><ArtStreakCard/></>;
 const Library=()=> <><Pages page="library"/><ShelfManager/></>;
 const AddBook=()=> <AddBookForm/>;
@@ -47,15 +65,182 @@ function Router() {
   </Switch></Shell></RoutedErrorBoundary>;
 }
 
+function stripBase(path: string): string {
+  return basePath && path.startsWith(basePath)
+    ? path.slice(basePath.length) || "/"
+    : path;
+}
+
+function ClerkQueryClientCacheInvalidator() {
+  const { addListener } = useClerk();
+  const client = useQueryClient();
+  const previousUserId = useRef<string | null | undefined>(undefined);
+
+  useEffect(() => {
+    const unsubscribe = addListener(({ user }) => {
+      const userId = user?.id ?? null;
+      if (
+        previousUserId.current !== undefined &&
+        previousUserId.current !== userId
+      ) {
+        client.clear();
+      }
+      previousUserId.current = userId;
+    });
+    return unsubscribe;
+  }, [addListener, client]);
+
+  return null;
+}
+
+function SignInPage() {
+  return (
+    <div className="auth-page">
+      <div className="auth-card">
+        <p className="auth-brand">Лист</p>
+        <SignIn
+          routing="path"
+          path={`${basePath}/sign-in`}
+          signUpUrl={`${basePath}/sign-up`}
+          fallbackRedirectUrl={basePath || "/"}
+        />
+      </div>
+    </div>
+  );
+}
+
+function SignUpPage() {
+  return (
+    <div className="auth-page">
+      <div className="auth-card">
+        <p className="auth-brand">Лист</p>
+        <SignUp
+          routing="path"
+          path={`${basePath}/sign-up`}
+          signInUrl={`${basePath}/sign-in`}
+          fallbackRedirectUrl={basePath || "/"}
+        />
+      </div>
+    </div>
+  );
+}
+
+function PublicLanding() {
+  return (
+    <main className="auth-landing">
+      <div className="auth-landing-mark">Л</div>
+      <p className="eyebrow">Личное пространство</p>
+      <h1>Читайте внимательнее.<br />Замечайте больше.</h1>
+      <p className="subtitle">
+        Библиотека, читательский дневник и небольшие уроки об искусстве — в одном месте.
+      </p>
+      <div className="auth-landing-actions">
+        <Link href="/sign-up" className="btn btn-primary">Создать аккаунт</Link>
+        <Link href="/sign-in" className="btn">Войти</Link>
+      </div>
+      <span className="auth-landing-footnote">Ваши книги и записи доступны только в вашем аккаунте.</span>
+    </main>
+  );
+}
+
+function AuthenticationRequired() {
+  const { isLoaded, isSignedIn } = useAuth();
+  const profile = useGetCurrentUser({ query: { enabled: isLoaded && !!isSignedIn } });
+  const { signOut } = useClerk();
+
+  if (!isLoaded || (isSignedIn && profile.isLoading)) {
+    return <div className="auth-loading" role="status">Открываем Лист…</div>;
+  }
+  if (!isSignedIn) return <PublicLanding />;
+  if (profile.isError || !profile.data || profile.data.status !== "active") {
+    return (
+      <main className="auth-landing">
+        <div className="auth-landing-mark">Л</div>
+        <p className="eyebrow">Доступ к аккаунту</p>
+        <h1>Не удалось открыть пространство</h1>
+        <p className="subtitle">
+          Аккаунт может быть приостановлен, либо профиль ещё не готов. Повторите попытку или выйдите из аккаунта.
+        </p>
+        <div className="auth-landing-actions">
+          <button className="btn btn-primary" onClick={() => void profile.refetch()}>Повторить</button>
+          <button className="btn" onClick={() => void signOut({ redirectUrl: basePath || "/" })}>Выйти</button>
+        </div>
+      </main>
+    );
+  }
+
+  return (
+    <StoreProvider>
+      <div className="signed-in-shell">
+        <SignedInRoutes />
+        <Toaster />
+      </div>
+    </StoreProvider>
+  );
+}
+
+function SignedInRoutes() {
+  const [location] = useLocation();
+  if (location === "/admin" || location.startsWith("/admin/")) {
+    return <AdminPanel />;
+  }
+  return <Router />;
+}
+
+function ClerkRoutes() {
+  const [, setLocation] = useLocation();
+  return (
+    <ClerkProvider
+      publishableKey={clerkPubKey}
+      proxyUrl={clerkProxyUrl}
+      appearance={{
+        theme: shadcn,
+        variables: {
+          colorPrimary: "#54704a",
+          colorForeground: "#353a34",
+          colorMutedForeground: "#898b82",
+          colorBackground: "#fffefa",
+          colorInput: "#fffefa",
+          colorInputForeground: "#353a34",
+          colorNeutral: "#e9e9df",
+          fontFamily: "Inter, sans-serif",
+          borderRadius: "14px",
+        },
+      }}
+      localization={ruRU}
+      signInUrl={`${basePath}/sign-in`}
+      signUpUrl={`${basePath}/sign-up`}
+      routerPush={(to) => setLocation(stripBase(to))}
+      routerReplace={(to) => setLocation(stripBase(to), { replace: true })}
+    >
+      <QueryClientProvider client={queryClient}>
+        <ClerkQueryClientCacheInvalidator />
+        <TooltipProvider>
+          <Switch>
+            <Route path="/sign-in/*?" component={SignInPage} />
+            <Route path="/sign-up/*?" component={SignUpPage} />
+            <Route>
+              <AuthenticationRequired />
+            </Route>
+          </Switch>
+        </TooltipProvider>
+      </QueryClientProvider>
+    </ClerkProvider>
+  );
+}
+
 function RoutedErrorBoundary({ children }: { children: ReactNode }) {
   const [location] = useLocation();
   return <ErrorBoundary resetKey={location}>{children}</ErrorBoundary>;
 }
 
 function App() {
-  return <QueryClientProvider client={queryClient}><TooltipProvider><StoreProvider>
-    <WouterRouter base={import.meta.env.BASE_URL.replace(/\/$/, '')}><Router/></WouterRouter>
-    <Toaster/>
-  </StoreProvider></TooltipProvider></QueryClientProvider>;
+  return (
+    <ErrorBoundary>
+      <WouterRouter base={basePath}>
+        <ClerkRoutes />
+      </WouterRouter>
+    </ErrorBoundary>
+  );
 }
 export default App;
