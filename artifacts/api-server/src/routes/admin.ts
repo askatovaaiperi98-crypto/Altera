@@ -223,10 +223,12 @@ router.patch(
   async (req, res): Promise<void> => {
     const params = UpdateAdminUserParams.safeParse(req.params);
     const body = UpdateAdminUserBody.safeParse(req.body);
-    if (!params.success || !body.success) {
-      res.status(400).json({
-        error: !params.success ? params.error.message : body.error.message,
-      });
+    if (!params.success) {
+      res.status(400).json({ error: params.error.message });
+      return;
+    }
+    if (!body.success) {
+      res.status(400).json({ error: body.error.message });
       return;
     }
     if (!body.data.role && !body.data.status) {
@@ -416,7 +418,7 @@ router.post(
           body: parsed.data.body ?? "",
           imagePath: parsed.data.imagePath ?? "",
           published: parsed.data.published ?? false,
-          scheduledDate: parsed.data.scheduledDate ?? null,
+          scheduledDate: parsed.data.scheduledDate?.toISOString().slice(0, 10) ?? null,
           sortOrder: parsed.data.sortOrder ?? 0,
           data: parsed.data.data ?? {},
           createdBy: actor.id,
@@ -440,10 +442,12 @@ router.patch(
   async (req, res): Promise<void> => {
     const params = UpdateAdminContentParams.safeParse(req.params);
     const parsed = UpdateAdminContentBody.safeParse(req.body);
-    if (!params.success || !parsed.success) {
-      res.status(400).json({
-        error: !params.success ? params.error.message : parsed.error.message,
-      });
+    if (!params.success) {
+      res.status(400).json({ error: params.error.message });
+      return;
+    }
+    if (!parsed.success) {
+      res.status(400).json({ error: parsed.error.message });
       return;
     }
     const changes = Object.fromEntries(

@@ -29,7 +29,7 @@ export interface Book {
   notes: string;
   quotes: string[];
   coverDataUrl: string;
-  coverPath: string;
+  coverPath?: string;
   customShelves: string[];
   history: BookHistoryPoint[];
 }

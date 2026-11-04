@@ -18,7 +18,10 @@ import AdminPanel from "@/components/AdminPanel";
 import Pages from "@/pages/Pages";
 import AddBookForm from "@/pages/AddBookForm";
 import { StoreProvider } from "@/lib/store";
-import { useGetCurrentUser } from "@workspace/api-client-react";
+import {
+  getGetCurrentUserQueryKey,
+  useGetCurrentUser,
+} from "@workspace/api-client-react";
 
 const queryClient = new QueryClient();
 const basePath = import.meta.env.BASE_URL.replace(/\/$/, "");
@@ -125,33 +128,27 @@ function SignUpPage() {
   );
 }
 
-function PublicLanding() {
-  return (
-    <main className="auth-landing">
-      <div className="auth-landing-mark">Л</div>
-      <p className="eyebrow">Личное пространство</p>
-      <h1>Читайте внимательнее.<br />Замечайте больше.</h1>
-      <p className="subtitle">
-        Библиотека, читательский дневник и небольшие уроки об искусстве — в одном месте.
-      </p>
-      <div className="auth-landing-actions">
-        <Link href="/sign-up" className="btn btn-primary">Создать аккаунт</Link>
-        <Link href="/sign-in" className="btn">Войти</Link>
-      </div>
-      <span className="auth-landing-footnote">Ваши книги и записи доступны только в вашем аккаунте.</span>
-    </main>
-  );
-}
-
 function AuthenticationRequired() {
   const { isLoaded, isSignedIn } = useAuth();
-  const profile = useGetCurrentUser({ query: { enabled: isLoaded && !!isSignedIn } });
+  const profile = useGetCurrentUser({
+    query: {
+      enabled: isLoaded && !!isSignedIn,
+      queryKey: getGetCurrentUserQueryKey(),
+    },
+  });
   const { signOut } = useClerk();
 
   if (!isLoaded || (isSignedIn && profile.isLoading)) {
     return <div className="auth-loading" role="status">Открываем Лист…</div>;
   }
-  if (!isSignedIn) return <PublicLanding />;
+  if (!isSignedIn) {
+    return (
+      <StoreProvider localOnly>
+        <GuestRoutes />
+        <Toaster />
+      </StoreProvider>
+    );
+  }
   if (profile.isError || !profile.data || profile.data.status !== "active") {
     return (
       <main className="auth-landing">
@@ -177,6 +174,25 @@ function AuthenticationRequired() {
       </div>
     </StoreProvider>
   );
+}
+
+function GuestRoutes() {
+  const [location] = useLocation();
+  if (location === "/admin" || location.startsWith("/admin/")) {
+    return (
+      <main className="auth-landing">
+        <div className="auth-landing-mark">Л</div>
+        <p className="eyebrow">Панель управления</p>
+        <h1>Войдите, чтобы продолжить</h1>
+        <p className="subtitle">Административный раздел доступен только авторизованным пользователям с нужной ролью.</p>
+        <div className="auth-landing-actions">
+          <Link href="/sign-in" className="btn btn-primary">Войти</Link>
+          <Link href="/" className="btn">На главную</Link>
+        </div>
+      </main>
+    );
+  }
+  return <Router />;
 }
 
 function SignedInRoutes() {

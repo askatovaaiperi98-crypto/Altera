@@ -78,7 +78,7 @@ export const GetUserDataResponse = zod.object({
   "notes": zod.string(),
   "quotes": zod.array(zod.string()),
   "coverDataUrl": zod.string(),
-  "coverPath": zod.string(),
+  "coverPath": zod.string().optional(),
   "customShelves": zod.array(zod.string()),
   "history": zod.array(zod.object({
   "date": zod.string(),
@@ -165,7 +165,7 @@ export const SaveUserDataBody = zod.object({
   "notes": zod.string(),
   "quotes": zod.array(zod.string()),
   "coverDataUrl": zod.string(),
-  "coverPath": zod.string(),
+  "coverPath": zod.string().optional(),
   "customShelves": zod.array(zod.string()),
   "history": zod.array(zod.object({
   "date": zod.string(),
@@ -247,7 +247,7 @@ export const SaveUserDataResponse = zod.object({
   "notes": zod.string(),
   "quotes": zod.array(zod.string()),
   "coverDataUrl": zod.string(),
-  "coverPath": zod.string(),
+  "coverPath": zod.string().optional(),
   "customShelves": zod.array(zod.string()),
   "history": zod.array(zod.object({
   "date": zod.string(),
@@ -339,7 +339,7 @@ export const ImportUserDataBody = zod.object({
   "notes": zod.string(),
   "quotes": zod.array(zod.string()),
   "coverDataUrl": zod.string(),
-  "coverPath": zod.string(),
+  "coverPath": zod.string().optional(),
   "customShelves": zod.array(zod.string()),
   "history": zod.array(zod.object({
   "date": zod.string(),
@@ -422,7 +422,7 @@ export const ImportUserDataResponse = zod.object({
   "notes": zod.string(),
   "quotes": zod.array(zod.string()),
   "coverDataUrl": zod.string(),
-  "coverPath": zod.string(),
+  "coverPath": zod.string().optional(),
   "customShelves": zod.array(zod.string()),
   "history": zod.array(zod.object({
   "date": zod.string(),

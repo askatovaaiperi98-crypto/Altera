@@ -288,7 +288,13 @@ function MigrationReview({
 
 const Context = createContext<Store | null>(null);
 
-export function StoreProvider({ children }: { children: ReactNode }) {
+export function StoreProvider({
+  children,
+  localOnly = false,
+}: {
+  children: ReactNode;
+  localOnly?: boolean;
+}) {
   const { user } = useUser();
   const localAtStart = useRef<LocalData | null>(readLocalSnapshot());
   const shouldReviewLocal = useRef(Boolean(localAtStart.current));
@@ -296,13 +302,21 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     () => localAtStart.current ?? initialData(),
   );
   const [toast, setToast] = useState("");
-  const [syncState, setSyncState] = useState<"loading" | "ready" | "review" | "error">("loading");
+  const [syncState, setSyncState] = useState<"loading" | "ready" | "review" | "error">(
+    localOnly ? "ready" : "loading",
+  );
   const [migrationBusy, setMigrationBusy] = useState(false);
   const [migrationError, setMigrationError] = useState("");
   const syncEnabled = useRef(false);
   const currentUserId = useRef<string | undefined>(undefined);
 
   useEffect(() => {
+    if (localOnly) {
+      currentUserId.current = undefined;
+      syncEnabled.current = false;
+      setSyncState("ready");
+      return;
+    }
     if (!user?.id || currentUserId.current === user.id) return;
     currentUserId.current = user.id;
     syncEnabled.current = false;
@@ -342,7 +356,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         setMigrationError(error instanceof Error ? error.message : "Не удалось загрузить данные.");
         setSyncState("error");
       });
-  }, [user?.id]);
+  }, [user?.id, localOnly]);
 
   useEffect(() => {
     if (syncState === "loading" || syncState === "error") return;
@@ -353,7 +367,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         setToast("Хранилище браузера заполнено. Проверьте резервную копию.");
       }
     }
-    if (!syncEnabled.current || syncState !== "ready") return;
+    if (localOnly || !syncEnabled.current || syncState !== "ready") return;
     const timer = window.setTimeout(() => {
       fetch("/api/me/data", {
         method: "PUT",
@@ -365,7 +379,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         .catch(() => setToast("Изменение сохранено локально, но не удалось синхронизировать его с аккаунтом."));
     }, 700);
     return () => window.clearTimeout(timer);
-  }, [data, syncState]);
+  }, [data, syncState, localOnly]);
 
   useEffect(() => {
     if (!toast) return;
@@ -434,11 +448,17 @@ export function StoreProvider({ children }: { children: ReactNode }) {
           };
         }),
       setQuizResults: (quizResults) =>
-        setData((current) => ({
-          ...current,
-          quizResults,
-          artActivityDates: [...new Set([...current.artActivityDates, today])],
-        })),
+        setData((current) => {
+          const nextQuizResults =
+            typeof quizResults === "function"
+              ? quizResults(current.quizResults)
+              : quizResults;
+          return {
+            ...current,
+            quizResults: nextQuizResults,
+            artActivityDates: [...new Set([...current.artActivityDates, today])],
+          };
+        }),
       setArtActivityDates: (value) =>
         setData((current) => ({
           ...current,
