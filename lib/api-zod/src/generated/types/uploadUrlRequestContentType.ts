@@ -13,4 +13,6 @@ export const UploadUrlRequestContentType = {
   'image/jpeg': 'image/jpeg',
   'image/png': 'image/png',
   'image/webp': 'image/webp',
+  'application/geo+json': 'application/geo+json',
+  'application/json': 'application/json',
 } as const;

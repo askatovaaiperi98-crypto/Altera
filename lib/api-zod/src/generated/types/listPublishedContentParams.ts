@@ -9,4 +9,16 @@ import type { ContentKind } from './contentKind';
 
 export type ListPublishedContentParams = {
 kind?: ContentKind;
+/**
+ * Start year for filtering published Atlas records.
+ * @minimum -100000
+ * @maximum 10000
+ */
+atlasFromYear?: number;
+/**
+ * End year for filtering published Atlas records.
+ * @minimum -100000
+ * @maximum 10000
+ */
+atlasToYear?: number;
 };

@@ -138,6 +138,22 @@ paths:
           required: false
           schema:
             $ref: "#/components/schemas/ContentKind"
+        - name: atlasFromYear
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: -100000
+            maximum: 10000
+          description: Start year for filtering published Atlas records.
+        - name: atlasToYear
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: -100000
+            maximum: 10000
+          description: End year for filtering published Atlas records.
       responses:
         "200":
           description: Published content
@@ -147,6 +163,76 @@ paths:
                 type: array
                 items:
                   $ref: "#/components/schemas/ContentItem"
+  /content/atlas/availability:
+    get:
+      operationId: getAtlasAvailability
+      tags: [content]
+      summary: Get published Atlas timeline options
+      responses:
+        "200":
+          description: Published years and eras only
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AtlasAvailability"
+  /content/{id}:
+    get:
+      operationId: getPublishedContentItem
+      tags: [content]
+      summary: Get one published content item for Atlas links
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Published content item
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ContentItem"
+        "404":
+          description: No published content item with this ID
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelope"
+  /places/search:
+    get:
+      operationId: searchPlaces
+      tags: [content]
+      summary: Search for a real geographic place
+      parameters:
+        - name: q
+          in: query
+          required: true
+          schema:
+            type: string
+            minLength: 2
+            maxLength: 120
+      responses:
+        "200":
+          description: Matching places from OpenStreetMap Nominatim
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/PlaceSearchResult"
+        "400":
+          description: Invalid search query
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelope"
+        "502":
+          description: Place search provider unavailable
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelope"
   /admin/overview:
     get:
       operationId: getAdminOverview
@@ -589,7 +675,7 @@ components:
         importedAt: { type: ["string", "null"], format: date-time }
     ContentKind:
       type: string
-      enum: [course, lesson, quiz, picture_of_day, card_of_day]
+      enum: [course, lesson, quiz, picture_of_day, card_of_day, atlas_item, atlas_era, atlas_boundary]
     ContentItem:
       type: object
       required: [id, kind, title, description, body, imagePath, published, scheduledDate, sortOrder, data, updatedAt]
@@ -636,6 +722,32 @@ components:
         data:
           type: object
           additionalProperties: true
+    AtlasAvailability:
+      type: object
+      required: [years, eras]
+      properties:
+        years:
+          type: array
+          items: { type: integer }
+        eras:
+          type: array
+          items:
+            type: object
+            required: [id, title, startYear, endYear, description]
+            properties:
+              id: { type: string }
+              title: { type: string }
+              startYear: { type: integer }
+              endYear: { type: integer }
+              description: { type: string }
+    PlaceSearchResult:
+      type: object
+      required: [name, latitude, longitude]
+      properties:
+        name: { type: string }
+        latitude: { type: number, minimum: -90, maximum: 90 }
+        longitude: { type: number, minimum: -180, maximum: 180 }
+        category: { type: string }
     AdminUser:
       type: object
       required: [id, email, name, role, status, createdAt, lastLoginAt]
@@ -718,7 +830,7 @@ components:
       properties:
         name: { type: string, minLength: 1, maxLength: 255 }
         size: { type: integer, minimum: 1, maximum: 8388608 }
-        contentType: { type: string, enum: [image/jpeg, image/png, image/webp] }
+        contentType: { type: string, enum: [image/jpeg, image/png, image/webp, application/geo+json, application/json] }
     UploadUrlResponse:
       type: object
       required: [uploadURL, objectPath]

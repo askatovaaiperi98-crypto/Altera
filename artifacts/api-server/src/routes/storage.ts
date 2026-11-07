@@ -10,10 +10,11 @@ import {
   ObjectNotFoundError,
   ObjectStorageService,
 } from '../lib/objectStorage';
-import { and, eq } from 'drizzle-orm';
+import { and, eq, isNull, lte, or, sql } from 'drizzle-orm';
 import { db, booksTable, managedContentTable } from '@workspace/db';
 import {
   currentUserFromResponse,
+  requirePermission,
   requireCurrentUser,
 } from '../middlewares/auth';
 
@@ -26,11 +27,11 @@ const objectStorageService = new ObjectStorageService();
  * Request a presigned URL for file upload.
  * The client sends JSON metadata (name, size, contentType) — NOT the file.
  * Then uploads the file directly to the returned presigned URL.
- * Requires auth middleware so public callers cannot mint write-capable URLs.
+ * Requires the content-write permission so public readers cannot mint upload URLs.
  */
 router.post(
   '/storage/uploads/request-url',
-  requireCurrentUser,
+  requirePermission('content:write'),
   async (req: Request, res: Response) => {
     const parsed = RequestUploadUrlBody.safeParse(req.body);
     if (!parsed.success) {
@@ -107,35 +108,75 @@ router.get(
  */
 router.get(
   '/storage/objects/*path',
-  requireCurrentUser,
+  async (req: Request, res: Response, next) => {
+    const raw = req.params.path;
+    const wildcardPath = Array.isArray(raw) ? raw.join('/') : raw;
+    const objectPath = `/objects/${wildcardPath}`;
+    const today = new Date().toISOString().slice(0, 10);
+    try {
+      const [publishedBoundary] = await db
+        .select({ id: managedContentTable.id })
+        .from(managedContentTable)
+        .where(
+          and(
+            eq(managedContentTable.kind, 'atlas_boundary'),
+            eq(managedContentTable.published, true),
+            sql`${managedContentTable.data}->>'geojsonPath' = ${objectPath}`,
+            or(
+              isNull(managedContentTable.scheduledDate),
+              lte(managedContentTable.scheduledDate, today),
+            ),
+          ),
+        )
+        .limit(1);
+      if (publishedBoundary) {
+        res.locals.publicAtlasObject = true;
+        next();
+        return;
+      }
+      requireCurrentUser(req, res, next);
+    } catch (error) {
+      req.log.error({ err: error }, 'Unable to check public Atlas object');
+      res.status(500).json({ error: 'Unable to read object' });
+    }
+  },
   async (req: Request, res: Response) => {
   try {
     const raw = req.params.path;
     const wildcardPath = Array.isArray(raw) ? raw.join('/') : raw;
     const objectPath = `/objects/${wildcardPath}`;
-    const user = currentUserFromResponse(res);
-    const [ownedBook] = await db
-      .select({ id: booksTable.id })
-      .from(booksTable)
-      .where(
-        and(
-          eq(booksTable.userId, user.id),
-          eq(booksTable.coverPath, objectPath),
-        ),
-      )
-      .limit(1);
-    let mayRead = Boolean(ownedBook);
+    const isPublicAtlasObject = res.locals.publicAtlasObject === true;
+    const user = isPublicAtlasObject ? null : currentUserFromResponse(res);
+    let mayRead = isPublicAtlasObject;
+    if (!mayRead) {
+      const [ownedBook] = await db
+        .select({ id: booksTable.id })
+        .from(booksTable)
+        .where(
+          and(
+            eq(booksTable.userId, user!.id),
+            eq(booksTable.coverPath, objectPath),
+          ),
+        )
+        .limit(1);
+      mayRead = Boolean(ownedBook);
+    }
     if (!mayRead) {
       const [content] = await db
         .select({
           published: managedContentTable.published,
         })
         .from(managedContentTable)
-        .where(eq(managedContentTable.imagePath, objectPath))
+        .where(
+          or(
+            eq(managedContentTable.imagePath, objectPath),
+            sql`${managedContentTable.data}->>'geojsonPath' = ${objectPath}`,
+          ),
+        )
         .limit(1);
       mayRead =
         Boolean(content?.published) ||
-        ["editor", "administrator"].includes(user.roleId);
+        Boolean(user && ["editor", "administrator"].includes(user.roleId));
     }
     if (!mayRead) {
       res.status(403).json({ error: 'Forbidden' });

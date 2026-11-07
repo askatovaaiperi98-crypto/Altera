@@ -17,6 +17,7 @@ import ShelfManager from "@/components/ShelfManager";
 import AdminPanel from "@/components/AdminPanel";
 import Pages from "@/pages/Pages";
 import AddBookForm from "@/pages/AddBookForm";
+import Atlas from "@/pages/Atlas";
 import { StoreProvider } from "@/lib/store";
 import {
   getGetCurrentUserQueryKey,
@@ -58,6 +59,7 @@ function Router() {
     <Route path="/stopwatch" component={Stopwatch}/>
     <Route path="/diary" component={Diary}/>
     <Route path="/museum" component={Museum}/>
+    <Route path="/atlas" component={Atlas}/>
     <Route path="/courses" component={Courses}/>
     <Route path="/courses/renaissance" component={Renaissance}/>
     <Route path="/quiz" component={Quiz}/>

@@ -15,4 +15,7 @@ export const ContentKind = {
   quiz: 'quiz',
   picture_of_day: 'picture_of_day',
   card_of_day: 'card_of_day',
+  atlas_item: 'atlas_item',
+  atlas_era: 'atlas_era',
+  atlas_boundary: 'atlas_boundary',
 } as const;

@@ -141,6 +141,9 @@ export const ContentKind = {
   quiz: 'quiz',
   picture_of_day: 'picture_of_day',
   card_of_day: 'card_of_day',
+  atlas_item: 'atlas_item',
+  atlas_era: 'atlas_era',
+  atlas_boundary: 'atlas_boundary',
 } as const;
 
 export type ContentItemData = { [key: string]: unknown };
@@ -202,6 +205,34 @@ export interface ContentUpdate {
   scheduledDate?: string | null;
   sortOrder?: number;
   data?: ContentUpdateData;
+}
+
+export type AtlasAvailabilityErasItem = {
+  id: string;
+  title: string;
+  startYear: number;
+  endYear: number;
+  description: string;
+};
+
+export interface AtlasAvailability {
+  years: number[];
+  eras: AtlasAvailabilityErasItem[];
+}
+
+export interface PlaceSearchResult {
+  name: string;
+  /**
+     * @minimum -90
+     * @maximum 90
+     */
+  latitude: number;
+  /**
+     * @minimum -180
+     * @maximum 180
+     */
+  longitude: number;
+  category?: string;
 }
 
 export interface AdminUser {
@@ -301,6 +332,8 @@ export const UploadUrlRequestContentType = {
   'image/jpeg': 'image/jpeg',
   'image/png': 'image/png',
   'image/webp': 'image/webp',
+  'application/geo+json': 'application/geo+json',
+  'application/json': 'application/json',
 } as const;
 
 export interface UploadUrlRequest {
@@ -324,6 +357,26 @@ export interface UploadUrlResponse {
 
 export type ListPublishedContentParams = {
 kind?: ContentKind;
+/**
+ * Start year for filtering published Atlas records.
+ * @minimum -100000
+ * @maximum 10000
+ */
+atlasFromYear?: number;
+/**
+ * End year for filtering published Atlas records.
+ * @minimum -100000
+ * @maximum 10000
+ */
+atlasToYear?: number;
+};
+
+export type SearchPlacesParams = {
+/**
+ * @minLength 2
+ * @maxLength 120
+ */
+q: string;
 };
 
 export type ListAdminUsersParams = {

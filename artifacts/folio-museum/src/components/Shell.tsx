@@ -12,6 +12,7 @@ import {
   House,
   GalleryVerticalEnd,
   ShieldCheck,
+  Map,
 } from "lucide-react";
 import type { ReactNode } from "react";
 import { useAuth, useClerk } from "@clerk/react";
@@ -110,6 +111,13 @@ export default function Shell({ children }: { children: ReactNode }) {
             <span>Виртуальный музей</span>
           </Link>
           <Link
+            href="/atlas"
+            className={`nav-link ${path === "/atlas" ? "active" : ""}`}
+          >
+            <Map />
+            <span>Культурный атлас</span>
+          </Link>
+          <Link
             href="/profile"
             className={`nav-link ${path === "/profile" ? "active" : ""}`}
           >
@@ -133,6 +141,7 @@ export default function Shell({ children }: { children: ReactNode }) {
           ["/search", "Поиск", Search],
           ["/library", "Книги", BookOpen],
           ["/museum", "Музей", GalleryVerticalEnd],
+          ["/atlas", "Атлас", Map],
           ["/profile", "Профиль", UserRound],
         ].map(([href, label, Icon]: any) => (
           <Link

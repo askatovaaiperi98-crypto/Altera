@@ -27,6 +27,25 @@
 .shelf-empty-state{display:flex;align-items:center;gap:12px;margin-top:16px;padding:15px 17px;border-radius:14px;background:#f7f8f4;color:#6b7560}
 .shelf-empty-state p{margin:0;font-size:13px;line-height:1.55}
 @media(max-width:700px){.shelf-books-grid{grid-template-columns:1fr}.shelf-create-form{align-items:stretch}.shelf-create-form .input{min-width:0}.shelf-title-row{align-items:flex-start}.shelf-book-row{align-items:flex-start}.shelf-book-row .btn{white-space:nowrap}}
+.admin-atlas-fields{grid-column:1/-1;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;padding:15px;border:1px solid #e5eadd;border-radius:13px;background:#f7f8f2}
+.admin-atlas-title{grid-column:1/-1;display:flex;align-items:center;gap:8px;padding-bottom:9px;border-bottom:1px solid #e7eadf;color:#6b8056;font-size:11px}
+.admin-atlas-title b{color:#56684b}.admin-atlas-title span{margin-left:auto;color:#999d91;font-size:9px;font-weight:400}
+.admin-atlas-help,.admin-atlas-path{grid-column:1/-1;margin:0;color:#8b9083;font-size:9px;line-height:1.55}
+.admin-atlas-place-search{position:relative;display:flex;align-items:center;gap:7px;min-height:37px;padding:0 8px;border:1px solid #e4e6de;border-radius:9px;background:#fffefa;color:#839075}
+.admin-atlas-place-search input{flex:1;min-width:0;border:0!important;outline:0;background:transparent!important;box-shadow:none!important;padding:6px 0!important}
+.admin-atlas-place-search button{display:flex;align-items:center;gap:5px;white-space:nowrap;border:0;border-radius:6px;background:#eef3e8;color:#62784f;padding:6px 8px;font-size:9px}
+.admin-atlas-place-results{position:relative;z-index:5;display:grid;margin-top:5px;padding:4px;border:1px solid #e4e7dc;border-radius:9px;background:#fffefa;box-shadow:0 8px 18px #34402a12}
+.admin-atlas-place-results>span{padding:9px;color:#92978b;font-size:10px}
+.admin-atlas-place-results button{display:flex;align-items:center;gap:7px;padding:8px;border:0;border-radius:6px;background:transparent;color:#5d6f4b;text-align:left;font-size:10px}
+.admin-atlas-place-results button:hover{background:#f1f4eb}.admin-atlas-place-results small{margin-left:auto;color:#969b8d;font-size:9px}
+.admin-atlas-map-wrap{grid-column:1/-1;overflow:hidden;border:1px solid #e4e8dc;border-radius:10px;background:#f1f3ec}
+.admin-atlas-map-label{padding:8px 10px;color:#7d8673;font-size:9px}
+.admin-atlas-map{height:195px;width:100%;z-index:1}
+.admin-atlas-map .leaflet-control-attribution{font-size:8px}
+.admin-atlas-upload{display:flex;align-items:center;gap:8px;width:fit-content;padding:10px 12px;border:1px dashed #cbd5bf;border-radius:9px;background:#f3f6ed;color:#61794f;font-size:10px;cursor:pointer}
+.admin-atlas-upload input{display:none}
+.admin-atlas-upload:hover{background:#ebf2e1}
+@media(max-width:700px){.admin-atlas-fields{grid-template-columns:1fr;padding:11px}.admin-atlas-fields>.admin-span-two{grid-column:auto}.admin-atlas-title{flex-wrap:wrap}.admin-atlas-title span{width:100%;margin-left:23px}.admin-atlas-place-search button{font-size:0}.admin-atlas-place-search button svg{width:15px;height:15px}}
 .art-streak-card{display:flex;align-items:center;gap:15px;margin-top:18px}
 .art-streak-icon{background:#e7def8;color:#735ac0;flex:none}
 .art-streak-card .eyebrow{margin-bottom:5px}

@@ -465,13 +465,23 @@ export const ImportUserDataResponse = zod.object({
 /**
  * @summary List published content for the site
  */
+export const listPublishedContentQueryAtlasFromYearMin = -100000;
+export const listPublishedContentQueryAtlasFromYearMax = 10000;
+
+export const listPublishedContentQueryAtlasToYearMin = -100000;
+export const listPublishedContentQueryAtlasToYearMax = 10000;
+
+
+
 export const ListPublishedContentQueryParams = zod.object({
-  "kind": zod.enum(['course', 'lesson', 'quiz', 'picture_of_day', 'card_of_day']).optional()
+  "kind": zod.enum(['course', 'lesson', 'quiz', 'picture_of_day', 'card_of_day', 'atlas_item', 'atlas_era', 'atlas_boundary']).optional(),
+  "atlasFromYear": zod.coerce.number().int().min(listPublishedContentQueryAtlasFromYearMin).max(listPublishedContentQueryAtlasFromYearMax).optional().describe('Start year for filtering published Atlas records.'),
+  "atlasToYear": zod.coerce.number().int().min(listPublishedContentQueryAtlasToYearMin).max(listPublishedContentQueryAtlasToYearMax).optional().describe('End year for filtering published Atlas records.')
 })
 
 export const ListPublishedContentResponseItem = zod.object({
   "id": zod.string(),
-  "kind": zod.enum(['course', 'lesson', 'quiz', 'picture_of_day', 'card_of_day']),
+  "kind": zod.enum(['course', 'lesson', 'quiz', 'picture_of_day', 'card_of_day', 'atlas_item', 'atlas_era', 'atlas_boundary']),
   "title": zod.string(),
   "description": zod.string(),
   "body": zod.string(),
@@ -483,6 +493,72 @@ export const ListPublishedContentResponseItem = zod.object({
   "updatedAt": zod.coerce.date()
 })
 export const ListPublishedContentResponse = zod.array(ListPublishedContentResponseItem)
+
+
+/**
+ * @summary Get published Atlas timeline options
+ */
+export const GetAtlasAvailabilityResponse = zod.object({
+  "years": zod.array(zod.number().int()),
+  "eras": zod.array(zod.object({
+  "id": zod.string(),
+  "title": zod.string(),
+  "startYear": zod.number().int(),
+  "endYear": zod.number().int(),
+  "description": zod.string()
+}))
+})
+
+
+/**
+ * @summary Get one published content item for Atlas links
+ */
+export const GetPublishedContentItemParams = zod.object({
+  "id": zod.coerce.string()
+})
+
+export const GetPublishedContentItemResponse = zod.object({
+  "id": zod.string(),
+  "kind": zod.enum(['course', 'lesson', 'quiz', 'picture_of_day', 'card_of_day', 'atlas_item', 'atlas_era', 'atlas_boundary']),
+  "title": zod.string(),
+  "description": zod.string(),
+  "body": zod.string(),
+  "imagePath": zod.string(),
+  "published": zod.boolean(),
+  "scheduledDate": zod.coerce.date().nullable(),
+  "sortOrder": zod.number().int(),
+  "data": zod.record(zod.string(), zod.unknown()),
+  "updatedAt": zod.coerce.date()
+})
+
+
+/**
+ * @summary Search for a real geographic place
+ */
+export const searchPlacesQueryQMin = 2;
+export const searchPlacesQueryQMax = 120;
+
+
+
+export const SearchPlacesQueryParams = zod.object({
+  "q": zod.coerce.string().min(searchPlacesQueryQMin).max(searchPlacesQueryQMax)
+})
+
+export const searchPlacesResponseLatitudeMin = -90;
+export const searchPlacesResponseLatitudeMax = 90;
+
+export const searchPlacesResponseLongitudeMin = -180;
+export const searchPlacesResponseLongitudeMax = 180;
+
+
+
+export const SearchPlacesResponseItem = zod.object({
+  "name": zod.string(),
+  "latitude": zod.number().min(searchPlacesResponseLatitudeMin).max(searchPlacesResponseLatitudeMax),
+  "longitude": zod.number().min(searchPlacesResponseLongitudeMin).max(searchPlacesResponseLongitudeMax),
+  "category": zod.string().optional()
+})
+export const SearchPlacesResponse = zod.array(SearchPlacesResponseItem)
 
 
 /**
@@ -639,12 +715,12 @@ export const UpdateAdminSettingsResponse = zod.object({
  * @summary List all managed content
  */
 export const ListAdminContentQueryParams = zod.object({
-  "kind": zod.enum(['course', 'lesson', 'quiz', 'picture_of_day', 'card_of_day']).optional()
+  "kind": zod.enum(['course', 'lesson', 'quiz', 'picture_of_day', 'card_of_day', 'atlas_item', 'atlas_era', 'atlas_boundary']).optional()
 })
 
 export const ListAdminContentResponseItem = zod.object({
   "id": zod.string(),
-  "kind": zod.enum(['course', 'lesson', 'quiz', 'picture_of_day', 'card_of_day']),
+  "kind": zod.enum(['course', 'lesson', 'quiz', 'picture_of_day', 'card_of_day', 'atlas_item', 'atlas_era', 'atlas_boundary']),
   "title": zod.string(),
   "description": zod.string(),
   "body": zod.string(),
@@ -672,7 +748,7 @@ export const createAdminContentBodyImagePathMax = 500;
 
 
 export const CreateAdminContentBody = zod.object({
-  "kind": zod.enum(['course', 'lesson', 'quiz', 'picture_of_day', 'card_of_day']),
+  "kind": zod.enum(['course', 'lesson', 'quiz', 'picture_of_day', 'card_of_day', 'atlas_item', 'atlas_era', 'atlas_boundary']),
   "title": zod.string().min(1).max(createAdminContentBodyTitleMax),
   "description": zod.string().max(createAdminContentBodyDescriptionMax).optional(),
   "body": zod.string().max(createAdminContentBodyBodyMax).optional(),
@@ -685,7 +761,7 @@ export const CreateAdminContentBody = zod.object({
 
 export const CreateAdminContentResponse = zod.object({
   "id": zod.string(),
-  "kind": zod.enum(['course', 'lesson', 'quiz', 'picture_of_day', 'card_of_day']),
+  "kind": zod.enum(['course', 'lesson', 'quiz', 'picture_of_day', 'card_of_day', 'atlas_item', 'atlas_era', 'atlas_boundary']),
   "title": zod.string(),
   "description": zod.string(),
   "body": zod.string(),
@@ -716,7 +792,7 @@ export const updateAdminContentBodyImagePathMax = 500;
 
 
 export const UpdateAdminContentBody = zod.object({
-  "kind": zod.enum(['course', 'lesson', 'quiz', 'picture_of_day', 'card_of_day']).optional(),
+  "kind": zod.enum(['course', 'lesson', 'quiz', 'picture_of_day', 'card_of_day', 'atlas_item', 'atlas_era', 'atlas_boundary']).optional(),
   "title": zod.string().min(1).max(updateAdminContentBodyTitleMax).optional(),
   "description": zod.string().max(updateAdminContentBodyDescriptionMax).optional(),
   "body": zod.string().max(updateAdminContentBodyBodyMax).optional(),
@@ -729,7 +805,7 @@ export const UpdateAdminContentBody = zod.object({
 
 export const UpdateAdminContentResponse = zod.object({
   "id": zod.string(),
-  "kind": zod.enum(['course', 'lesson', 'quiz', 'picture_of_day', 'card_of_day']),
+  "kind": zod.enum(['course', 'lesson', 'quiz', 'picture_of_day', 'card_of_day', 'atlas_item', 'atlas_era', 'atlas_boundary']),
   "title": zod.string(),
   "description": zod.string(),
   "body": zod.string(),
@@ -764,7 +840,7 @@ export const requestUploadUrlBodySizeMax = 8388608;
 export const RequestUploadUrlBody = zod.object({
   "name": zod.string().min(1).max(requestUploadUrlBodyNameMax),
   "size": zod.number().int().min(1).max(requestUploadUrlBodySizeMax),
-  "contentType": zod.enum(['image/jpeg', 'image/png', 'image/webp'])
+  "contentType": zod.enum(['image/jpeg', 'image/png', 'image/webp', 'application/geo+json', 'application/json'])
 })
 
 export const RequestUploadUrlResponse = zod.object({

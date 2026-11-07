@@ -14,7 +14,10 @@ export type ManagedContentKind =
   | "lesson"
   | "quiz"
   | "picture_of_day"
-  | "card_of_day";
+  | "card_of_day"
+  | "atlas_item"
+  | "atlas_era"
+  | "atlas_boundary";
 
 export const managedContentTable = pgTable("managed_content", {
   id: text("id").primaryKey(),

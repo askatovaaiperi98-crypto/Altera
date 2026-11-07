@@ -25,6 +25,7 @@ import type {
   AdminUser,
   AdminUserList,
   AdminUserUpdate,
+  AtlasAvailability,
   ContentInput,
   ContentItem,
   ContentUpdate,
@@ -35,6 +36,8 @@ import type {
   ListAdminContentParams,
   ListAdminUsersParams,
   ListPublishedContentParams,
+  PlaceSearchResult,
+  SearchPlacesParams,
   SiteSettings,
   UploadUrlRequest,
   UploadUrlResponse,
@@ -550,6 +553,244 @@ export function useListPublishedContent<TData = Awaited<ReturnType<typeof listPu
  ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
 
   const queryOptions = getListPublishedContentQueryOptions(params,options)
+
+  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getGetAtlasAvailabilityUrl = () => {
+
+
+
+
+  return `/api/content/atlas/availability`
+}
+
+/**
+ * @summary Get published Atlas timeline options
+ */
+export const getAtlasAvailability = async ( options?: Parameters<typeof customFetch>[1]): Promise<AtlasAvailability> => {
+
+  return customFetch<AtlasAvailability>(getGetAtlasAvailabilityUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetAtlasAvailabilityQueryKey = () => {
+    return [
+    `/api/content/atlas/availability`
+    ] as const;
+    }
+
+
+export const getGetAtlasAvailabilityQueryOptions = <TData = Awaited<ReturnType<typeof getAtlasAvailability>>, TError = ErrorType<unknown>>( options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getAtlasAvailability>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetAtlasAvailabilityQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getAtlasAvailability>>> = ({ signal }) => getAtlasAvailability({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getAtlasAvailability>>, TError, TData> & { queryKey: QueryKey }
+}
+
+export type GetAtlasAvailabilityQueryResult = NonNullable<Awaited<ReturnType<typeof getAtlasAvailability>>>
+export type GetAtlasAvailabilityQueryError = ErrorType<unknown>
+
+
+/**
+ * @summary Get published Atlas timeline options
+ */
+
+export function useGetAtlasAvailability<TData = Awaited<ReturnType<typeof getAtlasAvailability>>, TError = ErrorType<unknown>>(
+  options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getAtlasAvailability>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+
+ ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+
+  const queryOptions = getGetAtlasAvailabilityQueryOptions(options)
+
+  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getGetPublishedContentItemUrl = (id: string,) => {
+
+
+
+
+  return `/api/content/${id}`
+}
+
+/**
+ * @summary Get one published content item for Atlas links
+ */
+export const getPublishedContentItem = async (id: string, options?: Parameters<typeof customFetch>[1]): Promise<ContentItem> => {
+
+  return customFetch<ContentItem>(getGetPublishedContentItemUrl(id),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetPublishedContentItemQueryKey = (id: string,) => {
+    return [
+    `/api/content/${id}`
+    ] as const;
+    }
+
+
+export const getGetPublishedContentItemQueryOptions = <TData = Awaited<ReturnType<typeof getPublishedContentItem>>, TError = ErrorType<ErrorEnvelope>>(id: string, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getPublishedContentItem>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetPublishedContentItemQueryKey(id);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getPublishedContentItem>>> = ({ signal }) => getPublishedContentItem(id, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: id !== null && id !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getPublishedContentItem>>, TError, TData> & { queryKey: QueryKey }
+}
+
+export type GetPublishedContentItemQueryResult = NonNullable<Awaited<ReturnType<typeof getPublishedContentItem>>>
+export type GetPublishedContentItemQueryError = ErrorType<ErrorEnvelope>
+
+
+/**
+ * @summary Get one published content item for Atlas links
+ */
+
+export function useGetPublishedContentItem<TData = Awaited<ReturnType<typeof getPublishedContentItem>>, TError = ErrorType<ErrorEnvelope>>(
+ id: string, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getPublishedContentItem>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+
+ ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+
+  const queryOptions = getGetPublishedContentItemQueryOptions(id,options)
+
+  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getSearchPlacesUrl = (params: SearchPlacesParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/places/search?${stringifiedParams}` : `/api/places/search`
+}
+
+/**
+ * @summary Search for a real geographic place
+ */
+export const searchPlaces = async (params: SearchPlacesParams, options?: Parameters<typeof customFetch>[1]): Promise<PlaceSearchResult[]> => {
+
+  return customFetch<PlaceSearchResult[]>(getSearchPlacesUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getSearchPlacesQueryKey = (params?: SearchPlacesParams,) => {
+    return [
+    `/api/places/search`, ...(params ? [params] : [])
+    ] as const;
+    }
+
+
+export const getSearchPlacesQueryOptions = <TData = Awaited<ReturnType<typeof searchPlaces>>, TError = ErrorType<ErrorEnvelope>>(params: SearchPlacesParams, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof searchPlaces>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getSearchPlacesQueryKey(params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof searchPlaces>>> = ({ signal }) => searchPlaces(params, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof searchPlaces>>, TError, TData> & { queryKey: QueryKey }
+}
+
+export type SearchPlacesQueryResult = NonNullable<Awaited<ReturnType<typeof searchPlaces>>>
+export type SearchPlacesQueryError = ErrorType<ErrorEnvelope>
+
+
+/**
+ * @summary Search for a real geographic place
+ */
+
+export function useSearchPlaces<TData = Awaited<ReturnType<typeof searchPlaces>>, TError = ErrorType<ErrorEnvelope>>(
+ params: SearchPlacesParams, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof searchPlaces>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+
+ ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+
+  const queryOptions = getSearchPlacesQueryOptions(params,options)
 
   const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
 

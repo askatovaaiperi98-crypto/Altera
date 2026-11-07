@@ -1,10 +1,11 @@
-import { useEffect, useMemo, useState, type FormEvent } from "react";
+import { useEffect, useMemo, useState, type FormEvent, type ReactElement } from "react";
 import { useLocation } from "wouter";
 import { useQueryClient } from "@tanstack/react-query";
 import {
   Activity, ArrowLeft, ArrowRight, BookOpen, Check, Clock3, FileText,
   Image, LayoutDashboard, LockKeyhole, Plus, Search, Settings2, Shield,
   ShieldAlert, Trash2, Users, X, ClipboardList, UploadCloud, LoaderCircle,
+  MapPin, LocateFixed,
 } from "lucide-react";
 import {
   type AdminOverview, type AdminUserUpdateRole, type AdminUserUpdateStatus,
@@ -15,7 +16,11 @@ import {
   useRequestUploadUrl, useUpdateAdminContent, useUpdateAdminSettings,
   useUpdateAdminUser, getGetAdminOverviewQueryKey, getGetAdminSettingsQueryKey,
   getListAdminAuditQueryKey, getListAdminContentQueryKey, getListAdminUsersQueryKey,
+  getSearchPlacesQueryKey, useSearchPlaces,
 } from "@workspace/api-client-react";
+import { MapContainer, TileLayer, CircleMarker, GeoJSON, useMapEvents, useMap } from "react-leaflet";
+import { geoJSON as createGeoJSON } from "leaflet";
+import "leaflet/dist/leaflet.css";
 
 const pageSize = 12;
 const sections = [
@@ -32,10 +37,14 @@ const kinds: { value: ContentKind | ""; label: string }[] = [
   { value: "quiz", label: "Викторины" },
   { value: "picture_of_day", label: "Картина дня" },
   { value: "card_of_day", label: "Карточки дня" },
+  { value: "atlas_item", label: "Атлас · материалы" },
+  { value: "atlas_era", label: "Атлас · эпохи" },
+  { value: "atlas_boundary", label: "Атлас · границы" },
 ];
 const kindNames: Record<ContentKind, string> = {
   course: "Курс", lesson: "Урок", quiz: "Викторина",
   picture_of_day: "Картина дня", card_of_day: "Карточка дня",
+  atlas_item: "Атлас · материал", atlas_era: "Атлас · эпоха", atlas_boundary: "Атлас · граница",
 };
 const roleNames: Record<string, string> = {
   user: "Читатель", editor: "Редактор", moderator: "Модератор", administrator: "Администратор",
@@ -145,6 +154,17 @@ export default function AdminPanel() {
     let data: Record<string, unknown>;
     try { data = JSON.parse(draft.data || "{}") as Record<string, unknown>; }
     catch { setNotice("Проверьте формат JSON в поле дополнительных данных"); return; }
+    if (draft.kind === "atlas_boundary") {
+      const start = data.startYear, end = data.endYear;
+      if (typeof data.geojsonPath !== "string" || !data.geojsonPath) { setNotice("Загрузите и проверьте GeoJSON для исторической границы"); return; }
+      if (typeof start === "number" && typeof end === "number" && start > end) { setNotice("Начальный год не может быть позже конечного"); return; }
+    }
+    if (draft.kind === "atlas_item") {
+      const lat = data.latitude, lng = data.longitude;
+      if ((lat !== undefined || lng !== undefined) && !(typeof lat === "number" && typeof lng === "number" && Number.isFinite(lat) && Number.isFinite(lng) && lat >= -90 && lat <= 90 && lng >= -180 && lng <= 180)) {
+        setNotice("Укажите обе координаты в допустимом диапазоне или оставьте обе пустыми"); return;
+      }
+    }
     const fields = {
       kind: draft.kind, title: draft.title.trim(), description: draft.description, body: draft.body,
       imagePath: draft.imagePath, published: draft.published,
@@ -188,6 +208,31 @@ export default function AdminPanel() {
       setDraft((current) => ({ ...current, imagePath: signed.objectPath }));
       setSuccess("Изображение загружено");
     } catch (error) { setNotice(errorText(error)); }
+    finally { setUploading(false); }
+  };
+  const uploadBoundary = async (file?: File) => {
+    if (!file) return null;
+    const isGeoJson = file.name.toLowerCase().endsWith(".geojson") || file.name.toLowerCase().endsWith(".json");
+    if (!isGeoJson || file.size > 8 * 1024 * 1024) {
+      setNotice("Выберите файл .geojson или .json размером до 8 МБ"); return null;
+    }
+    let geojson: unknown;
+    try {
+      geojson = JSON.parse(await file.text());
+      if (!geojson || typeof geojson !== "object" || !["Feature", "FeatureCollection", "GeometryCollection", "Polygon", "MultiPolygon", "LineString", "MultiLineString", "Point", "MultiPoint"].includes(String((geojson as { type?: unknown }).type))) {
+        throw new Error("Файл не содержит корректную GeoJSON-геометрию");
+      }
+      createGeoJSON(geojson as GeoJSON.GeoJsonObject);
+    } catch (error) { setNotice(error instanceof Error ? error.message : "Не удалось прочитать GeoJSON"); return null; }
+    setUploading(true);
+    try {
+      const contentType = file.name.toLowerCase().endsWith(".geojson") ? "application/geo+json" : "application/json";
+      const signed = await requestUpload.mutateAsync({ data: { name: file.name, size: file.size, contentType } });
+      const response = await fetch(signed.uploadURL, { method: "PUT", headers: { "Content-Type": contentType }, body: file });
+      if (!response.ok) throw new Error("Не удалось загрузить границу");
+      setSuccess("GeoJSON загружен и проверен");
+      return { path: signed.objectPath, geojson };
+    } catch (error) { setNotice(errorText(error)); return null; }
     finally { setUploading(false); }
   };
 
@@ -259,7 +304,7 @@ export default function AdminPanel() {
       </section>
       {notice && <div className={`admin-toast ${notice.includes("не удалось") || notice.includes("Проверьте") ? "is-error" : ""}`} role="status">{notice}<button onClick={() => setNotice("")} aria-label="Закрыть сообщение"><X size={15} /></button></div>}
       {route === "/admin/content" && canManageContent && contentDialogOpen && (
-        <ContentDialog draft={draft} setDraft={setDraft} editing={editing} onClose={() => { setEditing(null); setDraft(blankDraft()); setContentDialogOpen(false); }} onSubmit={saveContent} pending={createContent.isPending || updateContent.isPending} uploading={uploading} onUpload={uploadImage} />
+        <ContentDialog draft={draft} setDraft={setDraft} editing={editing} onClose={() => { setEditing(null); setDraft(blankDraft()); setContentDialogOpen(false); }} onSubmit={saveContent} pending={createContent.isPending || updateContent.isPending} uploading={uploading} onUpload={uploadImage} onBoundaryUpload={uploadBoundary} />
       )}
       {route === "/admin/content" && canManageContent && <button className="admin-floating-create" onClick={openNewContent} aria-label="Добавить материал"><Plus size={18} /><span>Добавить материал</span></button>}
     </main>
@@ -342,10 +387,11 @@ function ContentPanel({ query, kind, setKind, openNew, openEdit, remove, pending
   </section>;
 }
 
-function ContentDialog({ draft, setDraft, editing, onClose, onSubmit, pending, uploading, onUpload }: {
+function ContentDialog({ draft, setDraft, editing, onClose, onSubmit, pending, uploading, onUpload, onBoundaryUpload }: {
   draft: ContentDraft; setDraft: (update: (current: ContentDraft) => ContentDraft) => void;
   editing: ContentItem | null; onClose: () => void; onSubmit: (event: FormEvent) => void;
   pending: boolean; uploading: boolean; onUpload: (file?: File) => void;
+  onBoundaryUpload: (file?: File) => Promise<{ path: string; geojson: unknown } | null>;
 }) {
   const update = (key: keyof ContentDraft, value: string | boolean) => setDraft((current) => ({ ...current, [key]: value }));
   return <div className="admin-dialog-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }}>
@@ -359,6 +405,7 @@ function ContentDialog({ draft, setDraft, editing, onClose, onSubmit, pending, u
           <label className="admin-field admin-span-two"><span>Краткое описание</span><textarea maxLength={2000} rows={2} value={draft.description} onChange={(event) => update("description", event.target.value)} placeholder="О чём этот материал" /></label>
           <label className="admin-field admin-span-two"><span>Основной текст</span><textarea maxLength={50000} rows={5} value={draft.body} onChange={(event) => update("body", event.target.value)} placeholder="Текст, содержание или подробности" /></label>
           <div className="admin-field admin-span-two"><span>Изображение</span><div className="admin-image-control"><input value={draft.imagePath} onChange={(event) => update("imagePath", event.target.value)} placeholder="Путь к изображению" /><label className={`admin-upload-button ${uploading ? "is-loading" : ""}`}><input type="file" accept="image/jpeg,image/png,image/webp" disabled={uploading} onChange={(event) => { onUpload(event.target.files?.[0]); event.currentTarget.value = ""; }} />{uploading ? <LoaderCircle size={15} className="admin-spin" /> : <UploadCloud size={15} />}{uploading ? "Загрузка" : "Загрузить"}</label></div></div>
+          {draft.kind.startsWith("atlas_") && <AtlasEditorFields draft={draft} setDraft={setDraft} uploading={uploading} onBoundaryUpload={onBoundaryUpload} />}
           <label className="admin-field"><span>Дата публикации</span><input type="datetime-local" value={draft.scheduledDate} onChange={(event) => update("scheduledDate", event.target.value)} /></label>
           <label className="admin-publish-toggle"><input type="checkbox" checked={draft.published} onChange={(event) => update("published", event.target.checked)} /><span><b>Опубликовать</b><small>Материал будет виден читателям</small></span></label>
           <label className="admin-field admin-span-two"><span>Дополнительные данные · JSON</span><textarea className="admin-json-input" rows={4} value={draft.data} onChange={(event) => update("data", event.target.value)} spellCheck={false} /></label>
@@ -366,6 +413,99 @@ function ContentDialog({ draft, setDraft, editing, onClose, onSubmit, pending, u
         <footer><button type="button" className="admin-button" onClick={onClose}>Отмена</button><button className="admin-button admin-button-primary" type="submit" disabled={pending || uploading}>{pending ? "Сохранение…" : <><Check size={15} /> Сохранить</>}</button></footer>
       </form>
     </section>
+  </div>;
+}
+
+function AtlasMapClick({ onPick }: { onPick: (lat: number, lng: number) => void }) {
+  useMapEvents({ click: (event) => onPick(event.latlng.lat, event.latlng.lng) });
+  return null;
+}
+function GeoJsonPreviewFit({ data }: { data: unknown }) {
+  const map = useMap();
+  useEffect(() => {
+    try {
+      const bounds = createGeoJSON(data as GeoJSON.GeoJsonObject).getBounds();
+      if (bounds.isValid()) map.fitBounds(bounds, { padding: [18, 18], maxZoom: 7 });
+    } catch { /* invalid preview is already prevented before upload */ }
+  }, [data, map]);
+  return null;
+}
+function AtlasEditorFields({ draft, setDraft, uploading, onBoundaryUpload }: {
+  draft: ContentDraft; setDraft: (update: (current: ContentDraft) => ContentDraft) => void;
+  uploading: boolean; onBoundaryUpload: (file?: File) => Promise<{ path: string; geojson: unknown } | null>;
+}) {
+  const initialData = (() => { try { return JSON.parse(draft.data || "{}") as Record<string, unknown>; } catch { return {}; } })();
+  const [placeQuery, setPlaceQuery] = useState("");
+  const [geojsonPreview, setGeojsonPreview] = useState<unknown>(null);
+  const placeParams = { q: placeQuery.trim().length >= 2 ? placeQuery.trim() : "__" };
+  const placeResults = useSearchPlaces(placeParams, { query: { queryKey: getSearchPlacesQueryKey(placeParams), enabled: placeQuery.trim().length >= 2 } });
+  const change = (field: string, value: unknown) => setDraft((current) => {
+    let data: Record<string, unknown> = {};
+    try { data = JSON.parse(current.data || "{}") as Record<string, unknown>; } catch { /* repair malformed data while editing */ }
+    return { ...current, data: JSON.stringify({ ...data, [field]: value }, null, 2) };
+  });
+  const pickPlace = (place: { name: string; latitude: number; longitude: number }) => {
+    setDraft((current) => {
+      let data: Record<string, unknown> = {};
+      try { data = JSON.parse(current.data || "{}") as Record<string, unknown>; } catch { /* repair malformed data while editing */ }
+      return { ...current, data: JSON.stringify({ ...data, placeName: place.name, latitude: place.latitude, longitude: place.longitude }, null, 2) };
+    });
+    setPlaceQuery("");
+  };
+  const field = (name: string, label: string, type: string = "text") => <label className="admin-field"><span>{label}</span><input type={type} value={initialData[name] == null ? "" : String(initialData[name])} onChange={(event) => change(name, type === "number" ? (event.target.value === "" ? undefined : Number(event.target.value)) : event.target.value)} /></label>;
+  if (draft.kind === "atlas_item") return <>
+    <div className="admin-atlas-fields admin-span-two"><div className="admin-atlas-title"><MapPin size={15} /><b>Атлас · материал</b><span>Поля для редакционной карты</span></div>
+      <label className="admin-field"><span>Категория</span><select value={String(initialData.category || "event")} onChange={(event) => change("category", event.target.value)}>{["event","literature","painting","sculpture","architecture","music","science","invention","person","other"].map((value) => <option key={value} value={value}>{({event:"Событие",literature:"Литература",painting:"Живопись",sculpture:"Скульптура",architecture:"Архитектура",music:"Музыка",science:"Наука",invention:"Изобретение",person:"Личность",other:"Другое"} as Record<string,string>)[value]}</option>)}</select></label>
+      <label className="admin-field"><span>Тип даты</span><select value={String(initialData.dateType || "")} onChange={(event) => change("dateType", event.target.value)}><option value="">Не указан</option><option value="single">Один год / дата</option><option value="range">Диапазон</option></select></label>
+      <label className="admin-field"><span>Точность даты</span><select value={String(initialData.datePrecision || "")} onChange={(event) => change("datePrecision", event.target.value)}><option value="">Не указана</option><option value="exact">Точная</option><option value="approximate">Приблизительная</option><option value="century">Век / период</option></select></label>
+      {field("startYear","Начальный год","number")}{field("endYear","Конечный год","number")}
+      {field("placeName","Название места")}{field("placeType","Тип места")}
+      {field("latitude","Широта","number")}{field("longitude","Долгота","number")}
+      <label className="admin-field admin-span-two"><span>Найти место</span><div className="admin-atlas-place-search"><Search size={14} /><input value={placeQuery} onChange={(event) => setPlaceQuery(event.target.value)} placeholder="Название города или места" /><button type="button" onClick={() => { const lat = Number(initialData.latitude), lng = Number(initialData.longitude); if (Number.isFinite(lat) && Number.isFinite(lng)) pickPlace({ name: String(initialData.placeName || ""), latitude: lat, longitude: lng }); }}><LocateFixed size={14} /> Координаты</button></div>
+        {placeQuery.trim().length >= 2 && <div className="admin-atlas-place-results">{placeResults.isLoading ? <span>Ищем…</span> : placeResults.isError ? <span>Поиск мест недоступен</span> : placeResults.data?.map((place, index) => <button type="button" key={`${place.name}-${index}`} onClick={() => pickPlace(place)}><MapPin size={13} />{place.name}<small>{place.latitude.toFixed(4)}, {place.longitude.toFixed(4)}</small></button>)}</div>}
+      </label>
+      <div className="admin-atlas-map-wrap admin-span-two"><div className="admin-atlas-map-label">Кликните по карте, чтобы поставить координаты</div><MapContainer center={[Number(initialData.latitude) || 20, Number(initialData.longitude) || 0]} zoom={Number.isFinite(Number(initialData.latitude)) ? 5 : 1} scrollWheelZoom className="admin-atlas-map">
+        <TileLayer attribution='&copy; OpenStreetMap contributors' url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png" />
+        <AtlasMapClick onPick={(lat, lng) => pickPlace({ name: String(initialData.placeName || ""), latitude: Number(lat.toFixed(6)), longitude: Number(lng.toFixed(6)) })} />
+        {Number.isFinite(Number(initialData.latitude)) && Number.isFinite(Number(initialData.longitude)) && <CircleMarker center={[Number(initialData.latitude), Number(initialData.longitude)]} radius={7} pathOptions={{ color:"#6e8658", fillColor:"#a3d95d", fillOpacity:.9 }} />}
+      </MapContainer></div>
+      <label className="admin-field admin-span-two"><span>Контекст</span><textarea rows={3} value={String(initialData.context || "")} onChange={(event) => change("context", event.target.value)} placeholder="Редакционная справка о материале" /></label>
+      <label className="admin-field"><span>Источник · название</span><input value={Array.isArray(initialData.sources) ? String((initialData.sources[0] as {label?:string})?.label || "") : ""} onChange={(event) => change("sources", [{ label: event.target.value, url: Array.isArray(initialData.sources) ? (initialData.sources[0] as {url?:string})?.url || "" : "" }])} /></label>
+      <label className="admin-field"><span>Источник · ссылка</span><input type="url" value={Array.isArray(initialData.sources) ? String((initialData.sources[0] as {url?:string})?.url || "") : ""} onChange={(event) => change("sources", [{ label: Array.isArray(initialData.sources) ? (initialData.sources[0] as {label?:string})?.label || "" : "", url: event.target.value }])} /></label>
+      <p className="admin-atlas-help admin-span-two">Без координат материал останется доступен в редакционной выдаче атласа, но не появится маркером на карте. Точную и приблизительную датировку задавайте отдельно.</p>
+    </div>
+  </>;
+  if (draft.kind === "atlas_era") return <div className="admin-atlas-fields admin-span-two"><div className="admin-atlas-title"><MapPin size={15} /><b>Атлас · эпоха</b><span>Период, доступный в фильтре времени</span></div>{field("startYear","Начальный год","number")}{field("endYear","Конечный год","number")}{field("geographicArea","Географическая область")}<label className="admin-field admin-span-two"><span>Источник · ссылка</span><input type="url" value={Array.isArray(initialData.sources) ? String((initialData.sources[0] as {url?:string})?.url || "") : ""} onChange={(event) => change("sources", [{ label: Array.isArray(initialData.sources) ? (initialData.sources[0] as {label?:string})?.label || "" : "", url: event.target.value }])} /></label></div>;
+  return <BoundaryEditorFields initialData={initialData} change={change} uploading={uploading} onBoundaryUpload={onBoundaryUpload} setGeojsonPreview={setGeojsonPreview} geojsonPreview={geojsonPreview} field={field} />;
+}
+function BoundaryEditorFields({ initialData, change, uploading, onBoundaryUpload, setGeojsonPreview, geojsonPreview, field }: {
+  initialData: Record<string, unknown>; change: (field: string, value: unknown) => void; uploading: boolean;
+  onBoundaryUpload: (file?: File) => Promise<{ path: string; geojson: unknown } | null>;
+  setGeojsonPreview: (value: unknown) => void; geojsonPreview: unknown;
+  field: (name: string, label: string, type?: string) => ReactElement;
+}) {
+  const boundaryPath = typeof initialData.geojsonPath === "string" ? initialData.geojsonPath : "";
+  useEffect(() => {
+    if (!boundaryPath || geojsonPreview) return;
+    let active = true;
+    const url = boundaryPath.startsWith("http") ? boundaryPath : `/api/storage${boundaryPath}`;
+    void fetch(url).then((response) => {
+      if (!response.ok) throw new Error("boundary preview unavailable");
+      return response.json();
+    }).then((json) => {
+      if (active) {
+        try { createGeoJSON(json as GeoJSON.GeoJsonObject); setGeojsonPreview(json); } catch { /* invalid stored geometry stays unpreviewed */ }
+      }
+    }).catch(() => undefined);
+    return () => { active = false; };
+  }, [boundaryPath, geojsonPreview, setGeojsonPreview]);
+  return <div className="admin-atlas-fields admin-span-two"><div className="admin-atlas-title"><MapPin size={15} /><b>Атлас · историческая граница</b><span>GeoJSON и временной диапазон</span></div>
+    {field("historicalName","Историческое название")}{field("territoryName","Название территории")}{field("startYear","Начальный год","number")}{field("endYear","Конечный год","number")}
+    <label className="admin-field admin-span-two"><span>GeoJSON · .geojson или .json, до 8 МБ</span><label className="admin-atlas-upload"><input type="file" accept=".geojson,.json,application/geo+json,application/json" disabled={uploading} onChange={async (event) => { const result = await onBoundaryUpload(event.target.files?.[0]); if (result) { change("geojsonPath", result.path); setGeojsonPreview(result.geojson); } event.currentTarget.value = ""; }} />{uploading ? <LoaderCircle size={15} /> : <UploadCloud size={15} />}{uploading ? "Загрузка…" : initialData.geojsonPath ? "Загрузить новую границу" : "Выбрать файл GeoJSON"}</label></label>
+    {Boolean(initialData.geojsonPath) && <p className="admin-atlas-path admin-span-two">Файл: {String(initialData.geojsonPath)}</p>}
+    {Boolean(geojsonPreview) && <div className="admin-atlas-map-wrap admin-span-two"><div className="admin-atlas-map-label">Предпросмотр загруженной геометрии</div><MapContainer center={[25, 8]} zoom={2} className="admin-atlas-map"><TileLayer attribution='&copy; OpenStreetMap contributors' url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png" /><GeoJSON data={geojsonPreview as GeoJSON.GeoJsonObject} style={{ color:"#8068c8", weight:2, fillColor:"#a995e6", fillOpacity:.22 }} /><GeoJsonPreviewFit data={geojsonPreview} /></MapContainer></div>}
+    <label className="admin-field admin-span-two"><span>Источник</span><input value={String(initialData.source || "")} onChange={(event) => change("source", event.target.value)} placeholder="Подпись или ссылка на источник" /></label>
+    <label className="admin-field admin-span-two"><span>Примечание редактора</span><textarea rows={2} value={String(initialData.editorNote || "")} onChange={(event) => change("editorNote", event.target.value)} /></label>
   </div>;
 }
 

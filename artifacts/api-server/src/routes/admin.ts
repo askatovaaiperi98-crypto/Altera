@@ -47,6 +47,7 @@ import {
   currentUserFromResponse,
   requirePermission,
 } from "../middlewares/auth";
+import { validateAtlasContent } from "../lib/atlasContent";
 
 const router: IRouter = Router();
 const defaultSettings = {
@@ -406,6 +407,15 @@ router.post(
       res.status(400).json({ error: parsed.error.message });
       return;
     }
+    const validationError = validateAtlasContent(
+      parsed.data.kind,
+      parsed.data.data ?? {},
+      parsed.data.published ?? false,
+    );
+    if (validationError) {
+      res.status(400).json({ error: validationError });
+      return;
+    }
     const actor = currentUserFromResponse(res);
     try {
       const [created] = await db
@@ -448,6 +458,24 @@ router.patch(
     }
     if (!parsed.success) {
       res.status(400).json({ error: parsed.error.message });
+      return;
+    }
+    const [existing] = await db
+      .select()
+      .from(managedContentTable)
+      .where(eq(managedContentTable.id, params.data.id))
+      .limit(1);
+    if (!existing) {
+      res.status(404).json({ error: "Content item not found" });
+      return;
+    }
+    const validationError = validateAtlasContent(
+      parsed.data.kind ?? existing.kind,
+      parsed.data.data ?? existing.data,
+      parsed.data.published ?? existing.published,
+    );
+    if (validationError) {
+      res.status(400).json({ error: validationError });
       return;
     }
     const changes = Object.fromEntries(
