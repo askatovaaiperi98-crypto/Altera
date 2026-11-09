@@ -37,20 +37,41 @@ function isYear(value: unknown): value is number {
   return Number.isInteger(value) && Number(value) >= -100000 && Number(value) <= 10000;
 }
 
-function validSources(value: unknown): boolean {
+function validSourceDrafts(value: unknown): boolean {
   if (!Array.isArray(value)) return false;
   return value.every(
     (source) =>
       isRecord(source) &&
-      typeof source.label === "string" &&
-      source.label.trim().length > 0 &&
-      typeof source.url === "string" &&
-      /^https?:\/\//i.test(source.url),
+      (source.label === undefined || typeof source.label === "string") &&
+      (source.url === undefined || typeof source.url === "string"),
   );
 }
 
-function validPeriod(data: Record<string, unknown>): string | null {
-  if (!isYear(data.startYear)) return "Укажите год начала периода.";
+function hasValidPublishedSources(value: unknown): boolean {
+  return (
+    Array.isArray(value) &&
+    value.length > 0 &&
+    value.every(
+      (source) =>
+        isRecord(source) &&
+        typeof source.label === "string" &&
+        source.label.trim().length > 0 &&
+        typeof source.url === "string" &&
+        /^https?:\/\//i.test(source.url),
+    )
+  );
+}
+
+function validPeriod(data: Record<string, unknown>, published: boolean): string | null {
+  const hasStartYear = data.startYear !== undefined && data.startYear !== null;
+  if (!hasStartYear) {
+    if (published) return "Укажите год начала периода.";
+    if (data.endYear !== undefined && data.endYear !== null && !isYear(data.endYear)) {
+      return "Год окончания должен быть целым числом.";
+    }
+    return null;
+  }
+  if (!isYear(data.startYear)) return "Год начала должен быть целым числом.";
   if (data.endYear !== undefined && data.endYear !== null) {
     if (!isYear(data.endYear)) return "Год окончания должен быть целым числом.";
     if (data.endYear < data.startYear) {
@@ -68,7 +89,7 @@ export function validateAtlasContent(
   if (!kind.startsWith("atlas_")) return null;
   if (!isRecord(value)) return "Дополнительные данные Атласа должны быть объектом.";
 
-  const periodIssue = validPeriod(value);
+  const periodIssue = validPeriod(value, published);
   if (periodIssue) return periodIssue;
 
   if (kind === "atlas_item") {
@@ -99,10 +120,10 @@ export function validateAtlasContent(
     ) {
       return "Координаты должны быть в диапазоне WGS84.";
     }
-    if (value.sources !== undefined && !validSources(value.sources)) {
-      return "Источники должны содержать подпись и ссылку http(s).";
+    if (value.sources !== undefined && !validSourceDrafts(value.sources)) {
+      return "Проверьте формат списка источников.";
     }
-    if (published && (!Array.isArray(value.sources) || value.sources.length === 0)) {
+    if (published && !hasValidPublishedSources(value.sources)) {
       return "Для публикации добавьте хотя бы один источник.";
     }
     if (value.relatedItems !== undefined) {
@@ -124,14 +145,17 @@ export function validateAtlasContent(
   }
 
   if (kind === "atlas_era") {
-    if (!isYear(value.endYear)) return "Для эпохи укажите год окончания.";
-    if (value.endYear < Number(value.startYear)) {
+    if (published && !isYear(value.endYear)) return "Для эпохи укажите год окончания.";
+    if (value.endYear !== undefined && value.endYear !== null && !isYear(value.endYear)) {
+      return "Год окончания эпохи должен быть целым числом.";
+    }
+    if (isYear(value.startYear) && isYear(value.endYear) && value.endYear < value.startYear) {
       return "Год окончания эпохи не может быть раньше начала.";
     }
-    if (value.sources !== undefined && !validSources(value.sources)) {
-      return "Источники должны содержать подпись и ссылку http(s).";
+    if (value.sources !== undefined && !validSourceDrafts(value.sources)) {
+      return "Проверьте формат списка источников.";
     }
-    if (published && (!Array.isArray(value.sources) || value.sources.length === 0)) {
+    if (published && !hasValidPublishedSources(value.sources)) {
       return "Для публикации эпохи добавьте хотя бы один источник.";
     }
     return null;
@@ -139,15 +163,24 @@ export function validateAtlasContent(
 
   if (kind === "atlas_boundary") {
     if (
+      published &&
+      (typeof value.historicalName !== "string" ||
+        !value.historicalName.trim() ||
+        typeof value.territoryName !== "string" ||
+        !value.territoryName.trim())
+    ) {
+      return "Для публикации укажите историческое название и название территории.";
+    }
+    if (
       typeof value.geojsonPath !== "string" ||
       !/^\/objects\/uploads\/[A-Za-z0-9_-]+$/.test(value.geojsonPath)
     ) {
       if (published) return "Для публикации границ загрузите GeoJSON-файл.";
     }
-    if (value.sources !== undefined && !validSources(value.sources)) {
-      return "Источники должны содержать подпись и ссылку http(s).";
+    if (value.sources !== undefined && !validSourceDrafts(value.sources)) {
+      return "Проверьте формат списка источников.";
     }
-    if (published && (!Array.isArray(value.sources) || value.sources.length === 0)) {
+    if (published && !hasValidPublishedSources(value.sources)) {
       return "Для публикации границ добавьте источник данных.";
     }
     return null;

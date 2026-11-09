@@ -22,6 +22,43 @@ import { MapContainer, TileLayer, CircleMarker, GeoJSON, useMapEvents, useMap } 
 import { geoJSON as createGeoJSON } from "leaflet";
 import "leaflet/dist/leaflet.css";
 
+const mapTileUrl = import.meta.env.VITE_MAP_TILE_URL || "https://tile.openstreetmap.org/{z}/{x}/{y}.png";
+const validGeoJSONPositions = (value: unknown): boolean => {
+  if (!Array.isArray(value) || value.length === 0) return false;
+  if (typeof value[0] === "number" && typeof value[1] === "number") {
+    return Number.isFinite(value[0]) && Number.isFinite(value[1])
+      && value[0] >= -180 && value[0] <= 180 && value[1] >= -90 && value[1] <= 90;
+  }
+  return value.every(validGeoJSONPositions);
+};
+const isBoundaryGeoJSON = (value: unknown): value is GeoJSON.GeoJsonObject => {
+  if (!value || typeof value !== "object") return false;
+  const item = value as { type?: unknown; coordinates?: unknown; geometry?: unknown; features?: unknown; geometries?: unknown };
+  if (item.type === "Polygon" || item.type === "MultiPolygon") return validGeoJSONPositions(item.coordinates);
+  if (item.type === "Feature") return isBoundaryGeoJSON(item.geometry);
+  if (item.type === "FeatureCollection") {
+    return Array.isArray(item.features) && item.features.length > 0 && item.features.length <= 1000
+      && item.features.every((feature) => feature && typeof feature === "object" && isBoundaryGeoJSON((feature as { geometry?: unknown }).geometry));
+  }
+  if (item.type === "GeometryCollection") {
+    return Array.isArray(item.geometries) && item.geometries.length > 0 && item.geometries.length <= 1000
+      && item.geometries.every(isBoundaryGeoJSON);
+  }
+  return false;
+};
+const atlasDetailFields: Record<string, Array<{ key: string; label: string }>> = {
+  event: [{ key: "participants", label: "Участники" }, { key: "causes", label: "Причины" }, { key: "consequences", label: "Последствия" }],
+  literature: [{ key: "author", label: "Автор" }, { key: "movement", label: "Литературное направление" }, { key: "publicationYear", label: "Год публикации" }],
+  painting: [{ key: "artist", label: "Художник" }, { key: "technique", label: "Техника" }, { key: "style", label: "Стиль" }, { key: "collection", label: "Коллекция" }],
+  sculpture: [{ key: "artist", label: "Автор" }, { key: "material", label: "Материал" }, { key: "style", label: "Стиль" }],
+  architecture: [{ key: "architect", label: "Архитектор" }, { key: "style", label: "Стиль" }, { key: "function", label: "Назначение" }],
+  music: [{ key: "composer", label: "Композитор" }, { key: "genre", label: "Жанр" }, { key: "work", label: "Произведение" }],
+  science: [{ key: "researcher", label: "Исследователь" }, { key: "field", label: "Область" }, { key: "significance", label: "Значение" }],
+  invention: [{ key: "inventor", label: "Изобретатель" }, { key: "field", label: "Область" }, { key: "significance", label: "Значение" }],
+  person: [{ key: "role", label: "Роль / профессия" }, { key: "birthYear", label: "Год рождения" }, { key: "deathYear", label: "Год смерти" }],
+  other: [{ key: "note", label: "Дополнительные сведения" }],
+};
+
 const pageSize = 12;
 const sections = [
   { href: "/admin", label: "Обзор", icon: LayoutDashboard },
@@ -145,7 +182,7 @@ export default function AdminPanel() {
     setDraft({
       kind: item.kind, title: item.title, description: item.description || "", body: item.body || "",
       imagePath: item.imagePath || "", published: item.published,
-      scheduledDate: item.scheduledDate?.slice(0, 16) || "", sortOrder: String(item.sortOrder ?? 0),
+      scheduledDate: item.scheduledDate ? `${item.scheduledDate.slice(0, 10)}T00:00` : "", sortOrder: String(item.sortOrder ?? 0),
       data: JSON.stringify(item.data ?? {}, null, 2),
     });
   };
@@ -156,7 +193,7 @@ export default function AdminPanel() {
     catch { setNotice("Проверьте формат JSON в поле дополнительных данных"); return; }
     if (draft.kind === "atlas_boundary") {
       const start = data.startYear, end = data.endYear;
-      if (typeof data.geojsonPath !== "string" || !data.geojsonPath) { setNotice("Загрузите и проверьте GeoJSON для исторической границы"); return; }
+      if (draft.published && (typeof data.geojsonPath !== "string" || !data.geojsonPath)) { setNotice("Загрузите и проверьте GeoJSON для публикации исторической границы"); return; }
       if (typeof start === "number" && typeof end === "number" && start > end) { setNotice("Начальный год не может быть позже конечного"); return; }
     }
     if (draft.kind === "atlas_item") {
@@ -168,7 +205,7 @@ export default function AdminPanel() {
     const fields = {
       kind: draft.kind, title: draft.title.trim(), description: draft.description, body: draft.body,
       imagePath: draft.imagePath, published: draft.published,
-      scheduledDate: draft.scheduledDate ? new Date(draft.scheduledDate).toISOString() : null,
+      scheduledDate: draft.scheduledDate ? draft.scheduledDate.slice(0, 10) : null,
       sortOrder: Number(draft.sortOrder) || 0, data,
     };
     const onDone = () => {
@@ -219,8 +256,8 @@ export default function AdminPanel() {
     let geojson: unknown;
     try {
       geojson = JSON.parse(await file.text());
-      if (!geojson || typeof geojson !== "object" || !["Feature", "FeatureCollection", "GeometryCollection", "Polygon", "MultiPolygon", "LineString", "MultiLineString", "Point", "MultiPoint"].includes(String((geojson as { type?: unknown }).type))) {
-        throw new Error("Файл не содержит корректную GeoJSON-геометрию");
+      if (!isBoundaryGeoJSON(geojson)) {
+        throw new Error("Файл должен содержать корректные GeoJSON-полигоны с координатами WGS84");
       }
       createGeoJSON(geojson as GeoJSON.GeoJsonObject);
     } catch (error) { setNotice(error instanceof Error ? error.message : "Не удалось прочитать GeoJSON"); return null; }
@@ -435,14 +472,20 @@ function AtlasEditorFields({ draft, setDraft, uploading, onBoundaryUpload }: {
   uploading: boolean; onBoundaryUpload: (file?: File) => Promise<{ path: string; geojson: unknown } | null>;
 }) {
   const initialData = (() => { try { return JSON.parse(draft.data || "{}") as Record<string, unknown>; } catch { return {}; } })();
+  const detailData = initialData.details && typeof initialData.details === "object" && !Array.isArray(initialData.details)
+    ? initialData.details as Record<string, unknown> : {};
   const [placeQuery, setPlaceQuery] = useState("");
+  const [submittedPlaceQuery, setSubmittedPlaceQuery] = useState("");
   const [geojsonPreview, setGeojsonPreview] = useState<unknown>(null);
-  const placeParams = { q: placeQuery.trim().length >= 2 ? placeQuery.trim() : "__" };
-  const placeResults = useSearchPlaces(placeParams, { query: { queryKey: getSearchPlacesQueryKey(placeParams), enabled: placeQuery.trim().length >= 2 } });
+  const placeParams = { q: submittedPlaceQuery.trim().length >= 2 ? submittedPlaceQuery.trim() : "__" };
+  const placeResults = useSearchPlaces(placeParams, { query: { queryKey: getSearchPlacesQueryKey(placeParams), enabled: submittedPlaceQuery.trim().length >= 2 } });
   const change = (field: string, value: unknown) => setDraft((current) => {
     let data: Record<string, unknown> = {};
     try { data = JSON.parse(current.data || "{}") as Record<string, unknown>; } catch { /* repair malformed data while editing */ }
-    return { ...current, data: JSON.stringify({ ...data, [field]: value }, null, 2) };
+    const next = { ...data };
+    if (value === undefined || value === null || value === "") delete next[field];
+    else next[field] = value;
+    return { ...current, data: JSON.stringify(next, null, 2) };
   });
   const pickPlace = (place: { name: string; latitude: number; longitude: number }) => {
     setDraft((current) => {
@@ -451,33 +494,56 @@ function AtlasEditorFields({ draft, setDraft, uploading, onBoundaryUpload }: {
       return { ...current, data: JSON.stringify({ ...data, placeName: place.name, latitude: place.latitude, longitude: place.longitude }, null, 2) };
     });
     setPlaceQuery("");
+    setSubmittedPlaceQuery("");
   };
   const field = (name: string, label: string, type: string = "text") => <label className="admin-field"><span>{label}</span><input type={type} value={initialData[name] == null ? "" : String(initialData[name])} onChange={(event) => change(name, type === "number" ? (event.target.value === "" ? undefined : Number(event.target.value)) : event.target.value)} /></label>;
   if (draft.kind === "atlas_item") return <>
     <div className="admin-atlas-fields admin-span-two"><div className="admin-atlas-title"><MapPin size={15} /><b>Атлас · материал</b><span>Поля для редакционной карты</span></div>
       <label className="admin-field"><span>Категория</span><select value={String(initialData.category || "event")} onChange={(event) => change("category", event.target.value)}>{["event","literature","painting","sculpture","architecture","music","science","invention","person","other"].map((value) => <option key={value} value={value}>{({event:"Событие",literature:"Литература",painting:"Живопись",sculpture:"Скульптура",architecture:"Архитектура",music:"Музыка",science:"Наука",invention:"Изобретение",person:"Личность",other:"Другое"} as Record<string,string>)[value]}</option>)}</select></label>
-      <label className="admin-field"><span>Тип даты</span><select value={String(initialData.dateType || "")} onChange={(event) => change("dateType", event.target.value)}><option value="">Не указан</option><option value="single">Один год / дата</option><option value="range">Диапазон</option></select></label>
-      <label className="admin-field"><span>Точность даты</span><select value={String(initialData.datePrecision || "")} onChange={(event) => change("datePrecision", event.target.value)}><option value="">Не указана</option><option value="exact">Точная</option><option value="approximate">Приблизительная</option><option value="century">Век / период</option></select></label>
+      <label className="admin-field"><span>Тип даты</span><select value={String(initialData.dateType || "")} onChange={(event) => change("dateType", event.target.value)}><option value="">Не указан</option><option value="creation">Создание</option><option value="publication">Публикация</option><option value="discovery">Открытие</option><option value="event">Событие</option><option value="construction">Строительство</option><option value="period">Период</option><option value="other">Другое</option></select></label>
+      <label className="admin-field"><span>Точность даты</span><select value={String(initialData.datePrecision || "")} onChange={(event) => change("datePrecision", event.target.value)}><option value="">Не указана</option><option value="exact">Точная</option><option value="approximate">Приблизительная</option><option value="decade">Десятилетие</option><option value="century">Век / период</option><option value="range">Диапазон</option></select></label>
       {field("startYear","Начальный год","number")}{field("endYear","Конечный год","number")}
       {field("placeName","Название места")}{field("placeType","Тип места")}
       {field("latitude","Широта","number")}{field("longitude","Долгота","number")}
-      <label className="admin-field admin-span-two"><span>Найти место</span><div className="admin-atlas-place-search"><Search size={14} /><input value={placeQuery} onChange={(event) => setPlaceQuery(event.target.value)} placeholder="Название города или места" /><button type="button" onClick={() => { const lat = Number(initialData.latitude), lng = Number(initialData.longitude); if (Number.isFinite(lat) && Number.isFinite(lng)) pickPlace({ name: String(initialData.placeName || ""), latitude: lat, longitude: lng }); }}><LocateFixed size={14} /> Координаты</button></div>
-        {placeQuery.trim().length >= 2 && <div className="admin-atlas-place-results">{placeResults.isLoading ? <span>Ищем…</span> : placeResults.isError ? <span>Поиск мест недоступен</span> : placeResults.data?.map((place, index) => <button type="button" key={`${place.name}-${index}`} onClick={() => pickPlace(place)}><MapPin size={13} />{place.name}<small>{place.latitude.toFixed(4)}, {place.longitude.toFixed(4)}</small></button>)}</div>}
+      <label className="admin-field admin-span-two"><span>Найти место</span><div className="admin-atlas-place-search"><Search size={14} /><input value={placeQuery} onChange={(event) => { setPlaceQuery(event.target.value); setSubmittedPlaceQuery(""); }} onKeyDown={(event) => { if (event.key === "Enter") { event.preventDefault(); if (placeQuery.trim().length >= 2) setSubmittedPlaceQuery(placeQuery.trim()); } }} placeholder="Название города или места" autoComplete="off" data-testid="input-admin-atlas-place" /><button type="button" onClick={() => { if (placeQuery.trim().length >= 2) setSubmittedPlaceQuery(placeQuery.trim()); }} data-testid="button-admin-atlas-place-search">Найти</button><button type="button" onClick={() => { const lat = Number(initialData.latitude), lng = Number(initialData.longitude); if (Number.isFinite(lat) && Number.isFinite(lng)) pickPlace({ name: String(initialData.placeName || ""), latitude: lat, longitude: lng }); }}><LocateFixed size={14} /> Координаты</button></div>
+        {submittedPlaceQuery.trim().length >= 2 && <div className="admin-atlas-place-results">{placeResults.isLoading ? <span>Ищем…</span> : placeResults.isError ? <span>Поиск мест недоступен. <button type="button" onClick={() => void placeResults.refetch()}>Повторить</button></span> : placeResults.data?.length ? placeResults.data.map((place, index) => <button type="button" key={`${place.name}-${index}`} onClick={() => pickPlace(place)}><MapPin size={13} />{place.name}<small>{place.latitude.toFixed(4)}, {place.longitude.toFixed(4)}</small></button>) : <span>Места не найдены</span>}</div>}
       </label>
       <div className="admin-atlas-map-wrap admin-span-two"><div className="admin-atlas-map-label">Кликните по карте, чтобы поставить координаты</div><MapContainer center={[Number(initialData.latitude) || 20, Number(initialData.longitude) || 0]} zoom={Number.isFinite(Number(initialData.latitude)) ? 5 : 1} scrollWheelZoom className="admin-atlas-map">
-        <TileLayer attribution='&copy; OpenStreetMap contributors' url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png" />
+        <TileLayer attribution='&copy; OpenStreetMap contributors' url={mapTileUrl} />
         <AtlasMapClick onPick={(lat, lng) => pickPlace({ name: String(initialData.placeName || ""), latitude: Number(lat.toFixed(6)), longitude: Number(lng.toFixed(6)) })} />
         {Number.isFinite(Number(initialData.latitude)) && Number.isFinite(Number(initialData.longitude)) && <CircleMarker center={[Number(initialData.latitude), Number(initialData.longitude)]} radius={7} pathOptions={{ color:"#6e8658", fillColor:"#a3d95d", fillOpacity:.9 }} />}
       </MapContainer></div>
       <label className="admin-field admin-span-two"><span>Контекст</span><textarea rows={3} value={String(initialData.context || "")} onChange={(event) => change("context", event.target.value)} placeholder="Редакционная справка о материале" /></label>
-      <label className="admin-field"><span>Источник · название</span><input value={Array.isArray(initialData.sources) ? String((initialData.sources[0] as {label?:string})?.label || "") : ""} onChange={(event) => change("sources", [{ label: event.target.value, url: Array.isArray(initialData.sources) ? (initialData.sources[0] as {url?:string})?.url || "" : "" }])} /></label>
-      <label className="admin-field"><span>Источник · ссылка</span><input type="url" value={Array.isArray(initialData.sources) ? String((initialData.sources[0] as {url?:string})?.url || "") : ""} onChange={(event) => change("sources", [{ label: Array.isArray(initialData.sources) ? (initialData.sources[0] as {label?:string})?.label || "" : "", url: event.target.value }])} /></label>
+      {(atlasDetailFields[String(initialData.category || "event")] || []).map(({ key, label }) => <label className="admin-field" key={key}><span>{label}</span><input type={["publicationYear","birthYear","deathYear"].includes(key) ? "number" : "text"} value={detailData[key] == null ? "" : String(detailData[key])} onChange={(event) => change("details", { ...detailData, [key]: ["publicationYear","birthYear","deathYear"].includes(key) ? (event.target.value === "" ? undefined : Number(event.target.value)) : event.target.value })} /></label>)}
+      <div className="admin-span-two"><AtlasSourceFields value={initialData.sources} onChange={(sources) => change("sources", sources)} /></div>
       <p className="admin-atlas-help admin-span-two">Без координат материал останется доступен в редакционной выдаче атласа, но не появится маркером на карте. Точную и приблизительную датировку задавайте отдельно.</p>
     </div>
   </>;
-  if (draft.kind === "atlas_era") return <div className="admin-atlas-fields admin-span-two"><div className="admin-atlas-title"><MapPin size={15} /><b>Атлас · эпоха</b><span>Период, доступный в фильтре времени</span></div>{field("startYear","Начальный год","number")}{field("endYear","Конечный год","number")}{field("geographicArea","Географическая область")}<label className="admin-field admin-span-two"><span>Источник · ссылка</span><input type="url" value={Array.isArray(initialData.sources) ? String((initialData.sources[0] as {url?:string})?.url || "") : ""} onChange={(event) => change("sources", [{ label: Array.isArray(initialData.sources) ? (initialData.sources[0] as {label?:string})?.label || "" : "", url: event.target.value }])} /></label></div>;
+  if (draft.kind === "atlas_era") return <div className="admin-atlas-fields admin-span-two">
+    <div className="admin-atlas-title"><MapPin size={15} /><b>Атлас · эпоха</b><span>Период, доступный в фильтре времени</span></div>
+    {field("startYear","Начальный год","number")}{field("endYear","Конечный год","number")}{field("geographicArea","Географическая область")}
+    <div className="admin-span-two"><AtlasSourceFields value={initialData.sources} onChange={(sources) => change("sources", sources)} /></div>
+  </div>;
   return <BoundaryEditorFields initialData={initialData} change={change} uploading={uploading} onBoundaryUpload={onBoundaryUpload} setGeojsonPreview={setGeojsonPreview} geojsonPreview={geojsonPreview} field={field} />;
 }
+function AtlasSourceFields({ value, onChange }: { value: unknown; onChange: (value: unknown) => void }) {
+  const sources = Array.isArray(value)
+    ? value.filter((source): source is { label?: string; url?: string } => !!source && typeof source === "object")
+    : [];
+  const update = (index: number, field: "label" | "url", nextValue: string) => {
+    onChange(sources.map((source, i) => i === index ? { ...source, [field]: nextValue } : source));
+  };
+  return <div className="admin-atlas-sources">
+    <div className="admin-atlas-sources-heading"><b>Источники</b><button type="button" className="admin-button" onClick={() => onChange([...sources, { label: "", url: "" }])}><Plus size={14} /> Добавить источник</button></div>
+    {sources.length === 0 && <p className="admin-atlas-help">Добавьте название источника и ссылку. Для публикации нужен хотя бы один заполненный источник.</p>}
+    {sources.map((source, index) => <div className="admin-atlas-source-row" key={index}>
+      <label className="admin-field"><span>Название источника</span><input value={source.label || ""} onChange={(event) => update(index, "label", event.target.value)} placeholder="Например, музейный каталог" /></label>
+      <label className="admin-field"><span>Ссылка на источник</span><input type="url" value={source.url || ""} onChange={(event) => update(index, "url", event.target.value)} placeholder="https://" /></label>
+      <button type="button" className="admin-icon-button" aria-label="Удалить источник" title="Удалить источник" onClick={() => onChange(sources.filter((_, i) => i !== index))}><X size={15} /></button>
+    </div>)}
+  </div>;
+}
+
 function BoundaryEditorFields({ initialData, change, uploading, onBoundaryUpload, setGeojsonPreview, geojsonPreview, field }: {
   initialData: Record<string, unknown>; change: (field: string, value: unknown) => void; uploading: boolean;
   onBoundaryUpload: (file?: File) => Promise<{ path: string; geojson: unknown } | null>;
@@ -485,26 +551,44 @@ function BoundaryEditorFields({ initialData, change, uploading, onBoundaryUpload
   field: (name: string, label: string, type?: string) => ReactElement;
 }) {
   const boundaryPath = typeof initialData.geojsonPath === "string" ? initialData.geojsonPath : "";
+  const [previewPath, setPreviewPath] = useState("");
+  const [previewError, setPreviewError] = useState("");
   useEffect(() => {
-    if (!boundaryPath || geojsonPreview) return;
+    if (!boundaryPath) {
+      setPreviewPath("");
+      setPreviewError("");
+      setGeojsonPreview(null);
+      return;
+    }
+    if (boundaryPath === previewPath) return;
     let active = true;
+    setPreviewPath(boundaryPath);
+    setPreviewError("");
+    setGeojsonPreview(null);
     const url = boundaryPath.startsWith("http") ? boundaryPath : `/api/storage${boundaryPath}`;
     void fetch(url).then((response) => {
       if (!response.ok) throw new Error("boundary preview unavailable");
       return response.json();
     }).then((json) => {
       if (active) {
-        try { createGeoJSON(json as GeoJSON.GeoJsonObject); setGeojsonPreview(json); } catch { /* invalid stored geometry stays unpreviewed */ }
+        try {
+          if (!isBoundaryGeoJSON(json)) throw new Error("Файл не содержит корректной границы");
+          createGeoJSON(json);
+          setGeojsonPreview(json);
+        } catch (error) {
+          setPreviewError(error instanceof Error ? error.message : "Не удалось проверить GeoJSON");
+        }
       }
-    }).catch(() => undefined);
+    }).catch(() => { if (active) setPreviewError("Не удалось загрузить GeoJSON для предпросмотра"); });
     return () => { active = false; };
-  }, [boundaryPath, geojsonPreview, setGeojsonPreview]);
+  }, [boundaryPath, previewPath, setGeojsonPreview]);
   return <div className="admin-atlas-fields admin-span-two"><div className="admin-atlas-title"><MapPin size={15} /><b>Атлас · историческая граница</b><span>GeoJSON и временной диапазон</span></div>
     {field("historicalName","Историческое название")}{field("territoryName","Название территории")}{field("startYear","Начальный год","number")}{field("endYear","Конечный год","number")}
     <label className="admin-field admin-span-two"><span>GeoJSON · .geojson или .json, до 8 МБ</span><label className="admin-atlas-upload"><input type="file" accept=".geojson,.json,application/geo+json,application/json" disabled={uploading} onChange={async (event) => { const result = await onBoundaryUpload(event.target.files?.[0]); if (result) { change("geojsonPath", result.path); setGeojsonPreview(result.geojson); } event.currentTarget.value = ""; }} />{uploading ? <LoaderCircle size={15} /> : <UploadCloud size={15} />}{uploading ? "Загрузка…" : initialData.geojsonPath ? "Загрузить новую границу" : "Выбрать файл GeoJSON"}</label></label>
     {Boolean(initialData.geojsonPath) && <p className="admin-atlas-path admin-span-two">Файл: {String(initialData.geojsonPath)}</p>}
-    {Boolean(geojsonPreview) && <div className="admin-atlas-map-wrap admin-span-two"><div className="admin-atlas-map-label">Предпросмотр загруженной геометрии</div><MapContainer center={[25, 8]} zoom={2} className="admin-atlas-map"><TileLayer attribution='&copy; OpenStreetMap contributors' url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png" /><GeoJSON data={geojsonPreview as GeoJSON.GeoJsonObject} style={{ color:"#8068c8", weight:2, fillColor:"#a995e6", fillOpacity:.22 }} /><GeoJsonPreviewFit data={geojsonPreview} /></MapContainer></div>}
-    <label className="admin-field admin-span-two"><span>Источник</span><input value={String(initialData.source || "")} onChange={(event) => change("source", event.target.value)} placeholder="Подпись или ссылка на источник" /></label>
+    {previewError && <p className="admin-atlas-help admin-span-two" role="alert">{previewError}</p>}
+    {Boolean(geojsonPreview) && <div className="admin-atlas-map-wrap admin-span-two"><div className="admin-atlas-map-label">Предпросмотр загруженной границы</div><MapContainer center={[25, 8]} zoom={2} className="admin-atlas-map"><TileLayer attribution='&copy; OpenStreetMap contributors' url={mapTileUrl} /><GeoJSON data={geojsonPreview as GeoJSON.GeoJsonObject} style={{ color:"#8068c8", weight:2, fillColor:"#a995e6", fillOpacity:.22 }} /><GeoJsonPreviewFit data={geojsonPreview} /></MapContainer></div>}
+    <div className="admin-span-two"><AtlasSourceFields value={initialData.sources} onChange={(sources) => change("sources", sources)} /></div>
     <label className="admin-field admin-span-two"><span>Примечание редактора</span><textarea rows={2} value={String(initialData.editorNote || "")} onChange={(event) => change("editorNote", event.target.value)} /></label>
   </div>;
 }

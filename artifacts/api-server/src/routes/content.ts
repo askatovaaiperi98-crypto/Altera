@@ -134,14 +134,19 @@ router.get("/content", async (req, res): Promise<void> => {
     return;
   }
 
-  const startYear = sql<number>`NULLIF(${managedContentTable.data}->>'startYear', '')::integer`;
-  const endYear = sql<number>`COALESCE(
-    NULLIF(${managedContentTable.data}->>'endYear', '')::integer,
-    CASE
-      WHEN ${managedContentTable.kind} = 'atlas_boundary' THEN ${maxHistoricalYear}
-      ELSE NULLIF(${managedContentTable.data}->>'startYear', '')::integer
-    END
-  )`;
+  const startYear = sql<number>`CASE
+    WHEN (${managedContentTable.data}->>'startYear') ~ '^-?[0-9]{1,6}$'
+    THEN (${managedContentTable.data}->>'startYear')::integer
+    ELSE NULL
+  END`;
+  const endYear = sql<number>`CASE
+    WHEN (${managedContentTable.data}->>'endYear') ~ '^-?[0-9]{1,6}$'
+    THEN (${managedContentTable.data}->>'endYear')::integer
+    WHEN ${managedContentTable.kind} = 'atlas_boundary'
+      AND (${managedContentTable.data}->>'endYear') IS NULL
+    THEN ${maxHistoricalYear}
+    ELSE ${startYear}
+  END`;
 
   const periodFilter =
     hasFromYear && hasToYear
