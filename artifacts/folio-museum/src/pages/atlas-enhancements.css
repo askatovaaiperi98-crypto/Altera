@@ -1,0 +1,48 @@
+.atlas-map-shell{position:relative;min-height:0}
+.atlas-place-search .atlas-place-submit{display:flex;align-items:center;justify-content:center;min-width:54px;height:29px;padding:0 9px;border-radius:8px;background:#e8eddf;color:#5e704f;font-size:10px;font-weight:700}
+.atlas-place-search .atlas-place-submit:hover{background:#dde6d0}
+.atlas-year-control{height:auto;min-height:42px;max-width:min(100%,620px);flex-wrap:wrap;align-items:center;padding:8px 10px}
+.atlas-year-control select{max-width:205px}
+.atlas-period-entry{display:flex;align-items:center;gap:5px}
+.atlas-period-entry input{width:88px;min-width:0;border:0;border-bottom:1px solid #dfe2d6;outline:0;background:transparent;color:#4c5646;font:600 11px var(--app-font-sans);padding:5px}
+.atlas-period-entry button{border:0;border-radius:7px;background:#e8eddf;color:#5e704f;padding:6px 9px;font:600 10px var(--app-font-sans)}
+.atlas-year-hint{flex-basis:100%;color:#92978b;font-size:8px;line-height:1.4}
+.atlas-year-error{flex-basis:100%;color:#a65c52;font-size:9px}
+.atlas-timeline{display:flex;align-items:center;gap:6px;overflow-x:auto;margin:10px 0 0;padding:7px 0;scrollbar-width:thin}
+.atlas-timeline>span{flex:0 0 auto;margin-right:4px;color:#8c9185;font-size:9px}
+.atlas-timeline button,.atlas-era-shortcuts button{flex:0 0 auto;border:1px solid #e6e9df;border-radius:999px;background:#fffefa;color:#748064;padding:5px 9px;font:500 9px var(--app-font-sans)}
+.atlas-timeline button.is-active,.atlas-era-shortcuts button:hover{border-color:#d8e2ce;background:#edf2e8;color:#516447}
+.atlas-cluster-icon{border:0!important;background:transparent!important}
+.atlas-cluster-icon span{display:grid;width:38px;height:38px;place-items:center;border:2px solid #fffefa;border-radius:50%;background:#6d8258;color:white;font:700 11px var(--app-font-sans);box-shadow:0 2px 10px #27352140}
+.atlas-boundary-legend{position:absolute;z-index:405;top:52px;right:11px;width:min(270px,48%);max-height:min(38vh,260px);overflow:auto;padding:10px;border:1px solid #e8e5ef;border-radius:12px;background:#fffefaf0;box-shadow:0 8px 24px #25301d18}
+.atlas-boundary-legend>strong{display:block;margin-bottom:7px;color:#6e6485;font-size:9px}
+.atlas-boundary-row{display:flex;align-items:center;gap:8px;padding:6px 0;border-top:1px solid #eeecf1}
+.atlas-boundary-row>span{display:grid;gap:3px;min-width:0}
+.atlas-boundary-row b{color:#625a73;font-size:9px}
+.atlas-boundary-row small{color:#92909a;font-size:8px;line-height:1.35}
+.atlas-boundary-row a{display:grid;place-items:center;flex:0 0 24px;width:24px;height:24px;border-radius:7px;background:#f1eef7;color:#78699c}
+.atlas-detail-image{display:block;width:100%;max-height:190px;object-fit:cover;margin:9px 0;border-radius:9px;background:#ebece5}
+.atlas-detail-data{display:grid;gap:6px;margin:8px 0 0;padding:8px 0;border-top:1px solid #e9e5ef}
+.atlas-detail-data>div{display:grid;grid-template-columns:minmax(85px,auto) 1fr;gap:7px;font-size:9px}
+.atlas-detail-data dt{color:#90899b}
+.atlas-detail-data dd{margin:0;color:#686174}
+.atlas-year-control .atlas-control-loading{max-width:180px}
+.atlas-boundary-error{position:absolute;z-index:410;left:10px;top:50px;max-width:240px;padding:8px 10px;border:1px solid #e7d7d3;border-radius:9px;background:#fff9f7;color:#925e55;font-size:9px}
+@media(max-width:760px){
+  .atlas-year-control{justify-content:flex-start;flex:1 1 100%}
+  .atlas-year-control select{max-width:100%;min-width:0}
+  .atlas-timeline{margin-top:7px}
+  .atlas-boundary-legend{top:47px;right:7px;width:min(235px,60%);max-height:32vh}
+  .atlas-map-credit{max-width:calc(100% - 18px);font-size:8px;line-height:1.35}
+  .atlas-map-credit{bottom:90px}
+  .atlas-map .leaflet-bottom{bottom:90px}
+}
+@media(max-width:480px){
+  .atlas-place-search .atlas-place-submit{min-width:48px;padding:0 6px;font-size:9px}
+  .atlas-period-entry{flex:1}
+  .atlas-period-entry input{width:76px}
+  .atlas-year-control{flex-wrap:wrap}
+  .atlas-year-control select{font-size:9px}
+  .atlas-boundary-legend{width:calc(100% - 14px);max-height:105px;top:auto;bottom:38px;right:7px}
+  .atlas-detail-image{max-height:150px}
+}

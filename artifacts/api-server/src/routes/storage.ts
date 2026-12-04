@@ -162,9 +162,10 @@ router.get(
       mayRead = Boolean(ownedBook);
     }
     if (!mayRead) {
-      const [content] = await db
+      const linkedContent = await db
         .select({
           published: managedContentTable.published,
+          scheduledDate: managedContentTable.scheduledDate,
         })
         .from(managedContentTable)
         .where(
@@ -172,10 +173,14 @@ router.get(
             eq(managedContentTable.imagePath, objectPath),
             sql`${managedContentTable.data}->>'geojsonPath' = ${objectPath}`,
           ),
-        )
-        .limit(1);
+        );
+      const today = new Date().toISOString().slice(0, 10);
       mayRead =
-        Boolean(content?.published) ||
+        linkedContent.some(
+          (content) =>
+            content.published &&
+            (!content.scheduledDate || content.scheduledDate <= today),
+        ) ||
         Boolean(user && ["editor", "administrator"].includes(user.roleId));
     }
     if (!mayRead) {

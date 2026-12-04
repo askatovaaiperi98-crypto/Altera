@@ -403,5 +403,9 @@ page?: number;
 
 export type ListAdminContentParams = {
 kind?: ContentKind;
+/**
+ * @maxLength 120
+ */
+q?: string;
 };
 

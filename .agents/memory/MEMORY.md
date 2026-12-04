@@ -1,0 +1,1 @@
+- [Atlas content integrity](atlas-content-integrity.md) — publish only verified, editor-approved history; never seed fabricated records or reset user data.

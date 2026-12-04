@@ -9,4 +9,8 @@ import type { ContentKind } from './contentKind';
 
 export type ListAdminContentParams = {
 kind?: ContentKind;
+/**
+ * @maxLength 120
+ */
+q?: string;
 };

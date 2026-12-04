@@ -47,7 +47,7 @@ import {
   currentUserFromResponse,
   requirePermission,
 } from "../middlewares/auth";
-import { validateAtlasContent } from "../lib/atlasContent";
+import { validateAtlasBoundaryFile, validateAtlasContent } from "../lib/atlasContent";
 
 const router: IRouter = Router();
 const defaultSettings = {
@@ -389,9 +389,14 @@ router.get(
       .select()
       .from(managedContentTable)
       .where(
-        parsed.data.kind
-          ? eq(managedContentTable.kind, parsed.data.kind)
-          : undefined,
+        and(
+          parsed.data.kind
+            ? eq(managedContentTable.kind, parsed.data.kind)
+            : undefined,
+          parsed.data.q?.trim()
+            ? ilike(managedContentTable.title, `%${parsed.data.q.trim()}%`)
+            : undefined,
+        ),
       )
       .orderBy(desc(managedContentTable.updatedAt));
     res.json(ListAdminContentResponse.parse(items.map(contentResult)));
@@ -407,11 +412,12 @@ router.post(
       res.status(400).json({ error: parsed.error.message });
       return;
     }
-    const validationError = validateAtlasContent(
-      parsed.data.kind,
-      parsed.data.data ?? {},
-      parsed.data.published ?? false,
-    );
+    const data = parsed.data.data ?? {};
+    const published = parsed.data.published ?? false;
+    let validationError = validateAtlasContent(parsed.data.kind, data, published);
+    if (!validationError && published && parsed.data.kind === "atlas_boundary") {
+      validationError = await validateAtlasBoundaryFile(String(data.geojsonPath));
+    }
     if (validationError) {
       res.status(400).json({ error: validationError });
       return;
@@ -469,11 +475,15 @@ router.patch(
       res.status(404).json({ error: "Content item not found" });
       return;
     }
-    const validationError = validateAtlasContent(
-      parsed.data.kind ?? existing.kind,
-      parsed.data.data ?? existing.data,
-      parsed.data.published ?? existing.published,
-    );
+    const nextKind = parsed.data.kind ?? existing.kind;
+    const nextData = parsed.data.data ?? existing.data;
+    const nextPublished = parsed.data.published ?? existing.published;
+    let validationError = validateAtlasContent(nextKind, nextData, nextPublished);
+    if (!validationError && nextPublished && nextKind === "atlas_boundary") {
+      validationError = await validateAtlasBoundaryFile(
+        String((nextData as Record<string, unknown>).geojsonPath),
+      );
+    }
     if (validationError) {
       res.status(400).json({ error: validationError });
       return;

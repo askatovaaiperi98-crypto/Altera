@@ -5,7 +5,7 @@ import {
   Activity, ArrowLeft, ArrowRight, BookOpen, Check, Clock3, FileText,
   Image, LayoutDashboard, LockKeyhole, Plus, Search, Settings2, Shield,
   ShieldAlert, Trash2, Users, X, ClipboardList, UploadCloud, LoaderCircle,
-  MapPin, LocateFixed,
+  MapPin,
 } from "lucide-react";
 import {
   type AdminOverview, type AdminUserUpdateRole, type AdminUserUpdateStatus,
@@ -21,20 +21,25 @@ import {
 import { MapContainer, TileLayer, CircleMarker, GeoJSON, useMapEvents, useMap } from "react-leaflet";
 import { geoJSON as createGeoJSON } from "leaflet";
 import "leaflet/dist/leaflet.css";
+import "./admin-atlas.css";
 
 const mapTileUrl = import.meta.env.VITE_MAP_TILE_URL || "https://tile.openstreetmap.org/{z}/{x}/{y}.png";
-const validGeoJSONPositions = (value: unknown): boolean => {
-  if (!Array.isArray(value) || value.length === 0) return false;
-  if (typeof value[0] === "number" && typeof value[1] === "number") {
-    return Number.isFinite(value[0]) && Number.isFinite(value[1])
-      && value[0] >= -180 && value[0] <= 180 && value[1] >= -90 && value[1] <= 90;
-  }
-  return value.every(validGeoJSONPositions);
+const isGeoJSONPosition = (value: unknown): value is number[] => Array.isArray(value)
+  && value.length >= 2
+  && value.every((coordinate) => typeof coordinate === "number" && Number.isFinite(coordinate))
+  && value[0] >= -180 && value[0] <= 180 && value[1] >= -90 && value[1] <= 90;
+const isGeoJSONRing = (value: unknown): boolean => {
+  if (!Array.isArray(value) || value.length < 4 || !value.every(isGeoJSONPosition)) return false;
+  const first = value[0] as number[], last = value[value.length - 1] as number[];
+  return first.length === last.length && first.every((coordinate, index) => coordinate === last[index]);
 };
+const isGeoJSONPolygon = (value: unknown): boolean => Array.isArray(value) && value.length > 0 && value.every(isGeoJSONRing);
+const isGeoJSONMultiPolygon = (value: unknown): boolean => Array.isArray(value) && value.length > 0 && value.every(isGeoJSONPolygon);
 const isBoundaryGeoJSON = (value: unknown): value is GeoJSON.GeoJsonObject => {
   if (!value || typeof value !== "object") return false;
   const item = value as { type?: unknown; coordinates?: unknown; geometry?: unknown; features?: unknown; geometries?: unknown };
-  if (item.type === "Polygon" || item.type === "MultiPolygon") return validGeoJSONPositions(item.coordinates);
+  if (item.type === "Polygon") return isGeoJSONPolygon(item.coordinates);
+  if (item.type === "MultiPolygon") return isGeoJSONMultiPolygon(item.coordinates);
   if (item.type === "Feature") return isBoundaryGeoJSON(item.geometry);
   if (item.type === "FeatureCollection") {
     return Array.isArray(item.features) && item.features.length > 0 && item.features.length <= 1000
@@ -267,7 +272,7 @@ export default function AdminPanel() {
       const signed = await requestUpload.mutateAsync({ data: { name: file.name, size: file.size, contentType } });
       const response = await fetch(signed.uploadURL, { method: "PUT", headers: { "Content-Type": contentType }, body: file });
       if (!response.ok) throw new Error("Не удалось загрузить границу");
-      setSuccess("GeoJSON загружен и проверен");
+      setSuccess("GeoJSON загружен; итоговая проверка пройдёт при публикации");
       return { path: signed.objectPath, geojson };
     } catch (error) { setNotice(errorText(error)); return null; }
     finally { setUploading(false); }
@@ -442,7 +447,7 @@ function ContentDialog({ draft, setDraft, editing, onClose, onSubmit, pending, u
           <label className="admin-field admin-span-two"><span>Краткое описание</span><textarea maxLength={2000} rows={2} value={draft.description} onChange={(event) => update("description", event.target.value)} placeholder="О чём этот материал" /></label>
           <label className="admin-field admin-span-two"><span>Основной текст</span><textarea maxLength={50000} rows={5} value={draft.body} onChange={(event) => update("body", event.target.value)} placeholder="Текст, содержание или подробности" /></label>
           <div className="admin-field admin-span-two"><span>Изображение</span><div className="admin-image-control"><input value={draft.imagePath} onChange={(event) => update("imagePath", event.target.value)} placeholder="Путь к изображению" /><label className={`admin-upload-button ${uploading ? "is-loading" : ""}`}><input type="file" accept="image/jpeg,image/png,image/webp" disabled={uploading} onChange={(event) => { onUpload(event.target.files?.[0]); event.currentTarget.value = ""; }} />{uploading ? <LoaderCircle size={15} className="admin-spin" /> : <UploadCloud size={15} />}{uploading ? "Загрузка" : "Загрузить"}</label></div></div>
-          {draft.kind.startsWith("atlas_") && <AtlasEditorFields draft={draft} setDraft={setDraft} uploading={uploading} onBoundaryUpload={onBoundaryUpload} />}
+          {draft.kind.startsWith("atlas_") && <AtlasEditorFields draft={draft} setDraft={setDraft} uploading={uploading} onBoundaryUpload={onBoundaryUpload} editingId={editing?.id} />}
           <label className="admin-field"><span>Дата публикации</span><input type="datetime-local" value={draft.scheduledDate} onChange={(event) => update("scheduledDate", event.target.value)} /></label>
           <label className="admin-publish-toggle"><input type="checkbox" checked={draft.published} onChange={(event) => update("published", event.target.checked)} /><span><b>Опубликовать</b><small>Материал будет виден читателям</small></span></label>
           <label className="admin-field admin-span-two"><span>Дополнительные данные · JSON</span><textarea className="admin-json-input" rows={4} value={draft.data} onChange={(event) => update("data", event.target.value)} spellCheck={false} /></label>
@@ -467,9 +472,10 @@ function GeoJsonPreviewFit({ data }: { data: unknown }) {
   }, [data, map]);
   return null;
 }
-function AtlasEditorFields({ draft, setDraft, uploading, onBoundaryUpload }: {
+function AtlasEditorFields({ draft, setDraft, uploading, onBoundaryUpload, editingId }: {
   draft: ContentDraft; setDraft: (update: (current: ContentDraft) => ContentDraft) => void;
   uploading: boolean; onBoundaryUpload: (file?: File) => Promise<{ path: string; geojson: unknown } | null>;
+  editingId?: string;
 }) {
   const initialData = (() => { try { return JSON.parse(draft.data || "{}") as Record<string, unknown>; } catch { return {}; } })();
   const detailData = initialData.details && typeof initialData.details === "object" && !Array.isArray(initialData.details)
@@ -505,7 +511,7 @@ function AtlasEditorFields({ draft, setDraft, uploading, onBoundaryUpload }: {
       {field("startYear","Начальный год","number")}{field("endYear","Конечный год","number")}
       {field("placeName","Название места")}{field("placeType","Тип места")}
       {field("latitude","Широта","number")}{field("longitude","Долгота","number")}
-      <label className="admin-field admin-span-two"><span>Найти место</span><div className="admin-atlas-place-search"><Search size={14} /><input value={placeQuery} onChange={(event) => { setPlaceQuery(event.target.value); setSubmittedPlaceQuery(""); }} onKeyDown={(event) => { if (event.key === "Enter") { event.preventDefault(); if (placeQuery.trim().length >= 2) setSubmittedPlaceQuery(placeQuery.trim()); } }} placeholder="Название города или места" autoComplete="off" data-testid="input-admin-atlas-place" /><button type="button" onClick={() => { if (placeQuery.trim().length >= 2) setSubmittedPlaceQuery(placeQuery.trim()); }} data-testid="button-admin-atlas-place-search">Найти</button><button type="button" onClick={() => { const lat = Number(initialData.latitude), lng = Number(initialData.longitude); if (Number.isFinite(lat) && Number.isFinite(lng)) pickPlace({ name: String(initialData.placeName || ""), latitude: lat, longitude: lng }); }}><LocateFixed size={14} /> Координаты</button></div>
+      <label className="admin-field admin-span-two"><span>Найти место</span><div className="admin-atlas-place-search"><Search size={14} /><input value={placeQuery} onChange={(event) => { setPlaceQuery(event.target.value); setSubmittedPlaceQuery(""); }} onKeyDown={(event) => { if (event.key === "Enter") { event.preventDefault(); if (placeQuery.trim().length >= 2) setSubmittedPlaceQuery(placeQuery.trim()); } }} placeholder="Название города или места" autoComplete="off" data-testid="input-admin-atlas-place" /><button type="button" className="admin-atlas-search-btn" onClick={() => { if (placeQuery.trim().length >= 2) setSubmittedPlaceQuery(placeQuery.trim()); }} data-testid="button-admin-atlas-place-search">Найти</button></div>
         {submittedPlaceQuery.trim().length >= 2 && <div className="admin-atlas-place-results">{placeResults.isLoading ? <span>Ищем…</span> : placeResults.isError ? <span>Поиск мест недоступен. <button type="button" onClick={() => void placeResults.refetch()}>Повторить</button></span> : placeResults.data?.length ? placeResults.data.map((place, index) => <button type="button" key={`${place.name}-${index}`} onClick={() => pickPlace(place)}><MapPin size={13} />{place.name}<small>{place.latitude.toFixed(4)}, {place.longitude.toFixed(4)}</small></button>) : <span>Места не найдены</span>}</div>}
       </label>
       <div className="admin-atlas-map-wrap admin-span-two"><div className="admin-atlas-map-label">Кликните по карте, чтобы поставить координаты</div><MapContainer center={[Number(initialData.latitude) || 20, Number(initialData.longitude) || 0]} zoom={Number.isFinite(Number(initialData.latitude)) ? 5 : 1} scrollWheelZoom className="admin-atlas-map">
@@ -516,6 +522,7 @@ function AtlasEditorFields({ draft, setDraft, uploading, onBoundaryUpload }: {
       <label className="admin-field admin-span-two"><span>Контекст</span><textarea rows={3} value={String(initialData.context || "")} onChange={(event) => change("context", event.target.value)} placeholder="Редакционная справка о материале" /></label>
       {(atlasDetailFields[String(initialData.category || "event")] || []).map(({ key, label }) => <label className="admin-field" key={key}><span>{label}</span><input type={["publicationYear","birthYear","deathYear"].includes(key) ? "number" : "text"} value={detailData[key] == null ? "" : String(detailData[key])} onChange={(event) => change("details", { ...detailData, [key]: ["publicationYear","birthYear","deathYear"].includes(key) ? (event.target.value === "" ? undefined : Number(event.target.value)) : event.target.value })} /></label>)}
       <div className="admin-span-two"><AtlasSourceFields value={initialData.sources} onChange={(sources) => change("sources", sources)} /></div>
+      <div className="admin-span-two"><AtlasRelatedFields value={initialData.relatedItems} onChange={(items) => change("relatedItems", items)} excludeId={editingId} /></div>
       <p className="admin-atlas-help admin-span-two">Без координат материал останется доступен в редакционной выдаче атласа, но не появится маркером на карте. Точную и приблизительную датировку задавайте отдельно.</p>
     </div>
   </>;
@@ -528,7 +535,13 @@ function AtlasEditorFields({ draft, setDraft, uploading, onBoundaryUpload }: {
 }
 function AtlasSourceFields({ value, onChange }: { value: unknown; onChange: (value: unknown) => void }) {
   const sources = Array.isArray(value)
-    ? value.filter((source): source is { label?: string; url?: string } => !!source && typeof source === "object")
+    ? value.filter((source) => !!source && typeof source === "object" && !Array.isArray(source)).map((source) => {
+        const record = source as Record<string, unknown>;
+        return {
+          label: typeof record.label === "string" ? record.label : "",
+          url: typeof record.url === "string" ? record.url : "",
+        };
+      })
     : [];
   const update = (index: number, field: "label" | "url", nextValue: string) => {
     onChange(sources.map((source, i) => i === index ? { ...source, [field]: nextValue } : source));
@@ -540,6 +553,49 @@ function AtlasSourceFields({ value, onChange }: { value: unknown; onChange: (val
       <label className="admin-field"><span>Название источника</span><input value={source.label || ""} onChange={(event) => update(index, "label", event.target.value)} placeholder="Например, музейный каталог" /></label>
       <label className="admin-field"><span>Ссылка на источник</span><input type="url" value={source.url || ""} onChange={(event) => update(index, "url", event.target.value)} placeholder="https://" /></label>
       <button type="button" className="admin-icon-button" aria-label="Удалить источник" title="Удалить источник" onClick={() => onChange(sources.filter((_, i) => i !== index))}><X size={15} /></button>
+    </div>)}
+  </div>;
+}
+
+function AtlasRelatedFields({ value, onChange, excludeId }: {
+  value: unknown; onChange: (value: unknown) => void; excludeId?: string;
+}) {
+  const [searchText, setSearchText] = useState("");
+  const [submittedSearch, setSubmittedSearch] = useState("");
+  const params = { kind: "atlas_item" as const, q: submittedSearch, page: 1, pageSize: 8 };
+  const results = useListAdminContent(params, {
+    query: {
+      queryKey: getListAdminContentQueryKey(params),
+      enabled: submittedSearch.trim().length >= 2,
+    },
+  });
+  const relations = Array.isArray(value)
+    ? value.filter((item): item is { id: string; relation: string } =>
+        !!item && typeof item === "object" &&
+        typeof (item as { id?: unknown }).id === "string" &&
+        typeof (item as { relation?: unknown }).relation === "string",
+      )
+    : [];
+  const candidates = (results.data ?? []).filter(
+    (item) => item.id !== excludeId && !relations.some((entry) => entry.id === item.id),
+  );
+  const add = (item: ContentItem) => {
+    if (item.id === excludeId || relations.some((entry) => entry.id === item.id)) return;
+    onChange([...relations, { id: item.id, relation: "связанный материал" }]);
+  };
+  return <div className="admin-atlas-related">
+    <div className="admin-atlas-sources-heading"><b>Связанные материалы</b></div>
+    <div className="admin-atlas-related-search">
+      <input value={searchText} onChange={(event) => { setSearchText(event.target.value); setSubmittedSearch(""); }} onKeyDown={(event) => { if (event.key === "Enter") { event.preventDefault(); if (searchText.trim().length >= 2) setSubmittedSearch(searchText.trim()); } }} placeholder="Найти запись Атласа по названию" aria-label="Найти связанную запись" />
+      <button type="button" className="admin-button" data-testid="button-atlas-related-search" onClick={() => { if (searchText.trim().length >= 2) setSubmittedSearch(searchText.trim()); }}>Искать</button>
+    </div>
+    {submittedSearch.length >= 2 && <div className="admin-atlas-related-results">
+      {results.isLoading ? <span>Ищем записи…</span> : results.isError ? <span>Не удалось выполнить поиск. <button type="button" onClick={() => void results.refetch()}>Повторить</button></span> : candidates.length === 0 ? <span>Совпадений не найдено.</span> : candidates.map((item) => <button type="button" key={item.id} onClick={() => add(item)}><Plus size={13} /><span>{item.title}</span><small>{item.published ? "Опубликован" : "Черновик"}</small></button>)}
+    </div>}
+    {relations.map((entry, index) => <div className="admin-atlas-related-row" key={`${entry.id}-${index}`}>
+      <span className="admin-atlas-related-id">{entry.id}</span>
+      <label className="admin-field"><span>Тип связи</span><input value={entry.relation} onChange={(event) => onChange(relations.map((current, i) => i === index ? { ...current, relation: event.target.value } : current))} /></label>
+      <button type="button" className="admin-icon-button" aria-label="Удалить связь" title="Удалить связь" onClick={() => onChange(relations.filter((_, i) => i !== index))}><X size={15} /></button>
     </div>)}
   </div>;
 }

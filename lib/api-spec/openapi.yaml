@@ -417,6 +417,12 @@ paths:
           required: false
           schema:
             $ref: "#/components/schemas/ContentKind"
+        - name: q
+          in: query
+          required: false
+          schema:
+            type: string
+            maxLength: 120
       responses:
         "200":
           description: Managed content

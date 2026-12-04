@@ -10,6 +10,7 @@ import {
 import type { AtlasAvailability, ContentItem, PlaceSearchResult } from "@workspace/api-client-react";
 import "leaflet/dist/leaflet.css";
 import "./atlas.css";
+import "./atlas-enhancements.css";
 
 type AtlasData = {
   category?: string; dateType?: string; datePrecision?: string; startYear?: number; endYear?: number;
@@ -24,6 +25,20 @@ const categories = [
   ["science", "Наука"], ["invention", "Изобретения"], ["person", "Личности"], ["other", "Другое"],
 ] as const;
 const categoryNames: Record<string, string> = Object.fromEntries(categories.slice(1).map(([key, value]) => [key, value]));
+const dateTypeNames: Record<string, string> = {
+  creation: "создание", publication: "публикация", discovery: "открытие",
+  event: "событие", construction: "строительство", period: "период", other: "дата",
+};
+const detailFieldNames: Record<string, string> = {
+  participants: "Участники", causes: "Причины", consequences: "Последствия",
+  author: "Автор", movement: "Направление", publicationYear: "Год публикации",
+  artist: "Художник", technique: "Техника", style: "Стиль", collection: "Коллекция",
+  material: "Материал", architect: "Архитектор", function: "Назначение",
+  composer: "Композитор", genre: "Жанр", work: "Произведение",
+  researcher: "Исследователь", field: "Область", significance: "Значение",
+  inventor: "Изобретатель", role: "Роль / профессия", birthYear: "Год рождения",
+  deathYear: "Год смерти", note: "Дополнительные сведения",
+};
 const categoryColors: Record<string, string> = {
   event: "#7b68b8", literature: "#9a7254", painting: "#b97858", sculpture: "#6c7f91",
   architecture: "#748b57", music: "#9b6c9d", science: "#558b91", invention: "#ac8b43",
@@ -38,18 +53,22 @@ const centuryBounds = (year: number): [number, number] => year > 0
   ? [Math.floor((year - 1) / 100) * 100 + 1, Math.floor((year - 1) / 100) * 100 + 100]
   : [Math.ceil(year / 100) * 100 - 99, Math.ceil(year / 100) * 100];
 const pathFor = (path: string) => path.startsWith("http") ? path : `/api/storage${path}`;
-const validPositionTree = (value: unknown): boolean => {
-  if (!Array.isArray(value) || value.length === 0) return false;
-  if (typeof value[0] === "number" && typeof value[1] === "number") {
-    return Number.isFinite(value[0]) && Number.isFinite(value[1])
-      && value[0] >= -180 && value[0] <= 180 && value[1] >= -90 && value[1] <= 90;
-  }
-  return value.every(validPositionTree);
+const isPosition = (value: unknown): value is number[] => Array.isArray(value)
+  && value.length >= 2
+  && value.every((coordinate) => typeof coordinate === "number" && Number.isFinite(coordinate))
+  && value[0] >= -180 && value[0] <= 180 && value[1] >= -90 && value[1] <= 90;
+const isLinearRing = (value: unknown): boolean => {
+  if (!Array.isArray(value) || value.length < 4 || !value.every(isPosition)) return false;
+  const first = value[0] as number[], last = value[value.length - 1] as number[];
+  return first.length === last.length && first.every((coordinate, index) => coordinate === last[index]);
 };
+const isPolygonCoordinates = (value: unknown): boolean => Array.isArray(value) && value.length > 0 && value.every(isLinearRing);
+const isMultiPolygonCoordinates = (value: unknown): boolean => Array.isArray(value) && value.length > 0 && value.every(isPolygonCoordinates);
 const isBoundaryGeoJSON = (value: unknown): value is GeoJSON.GeoJsonObject => {
   if (!value || typeof value !== "object") return false;
   const item = value as { type?: unknown; coordinates?: unknown; geometry?: unknown; features?: unknown; geometries?: unknown };
-  if (item.type === "Polygon" || item.type === "MultiPolygon") return validPositionTree(item.coordinates);
+  if (item.type === "Polygon") return isPolygonCoordinates(item.coordinates);
+  if (item.type === "MultiPolygon") return isMultiPolygonCoordinates(item.coordinates);
   if (item.type === "Feature") return isBoundaryGeoJSON(item.geometry);
   if (item.type === "FeatureCollection") {
     return Array.isArray(item.features) && item.features.length > 0 && item.features.length <= 1000
@@ -86,21 +105,33 @@ function MapViewport({ selected, searchPoint }: { selected?: ContentItem | null;
   }, [map, selected, searchPoint]);
   return searchPoint ? <CircleMarker center={[searchPoint.latitude, searchPoint.longitude]} radius={7} pathOptions={{ color: "#6a4db8", fillColor: "#9579e2", fillOpacity: .95, weight: 2 }} /> : null;
 }
-function Boundaries({ items }: { items: ContentItem[] }) {
+function Boundaries({ items, onError, onLoading }: {
+  items: ContentItem[]; onError: (failed: boolean) => void; onLoading: (loading: boolean) => void;
+}) {
   const [features, setFeatures] = useState<{ id: string; data: GeoJSON.GeoJsonObject }[]>([]);
   useEffect(() => {
     let live = true;
     const boundaries = items.filter((item) => item.kind === "atlas_boundary" && typeof item.data.geojsonPath === "string");
+    setFeatures([]);
+    onError(false);
+    onLoading(boundaries.length > 0);
+    let failed = false;
     Promise.all(boundaries.map(async (item) => {
       try {
         const response = await fetch(pathFor(item.data.geojsonPath as string));
-        if (!response.ok) return null;
+        if (!response.ok) { failed = true; return null; }
         const json = await response.json();
-        return isBoundaryGeoJSON(json) ? { id: item.id, data: json } : null;
-      } catch { return null; }
-    })).then((results) => { if (live) setFeatures(results.filter((item): item is { id: string; data: GeoJSON.GeoJsonObject } => !!item)); });
+        if (!isBoundaryGeoJSON(json)) { failed = true; return null; }
+        return { id: item.id, data: json };
+      } catch { failed = true; return null; }
+    })).then((results) => {
+      if (!live) return;
+      setFeatures(results.filter((item): item is { id: string; data: GeoJSON.GeoJsonObject } => !!item));
+      onError(failed);
+      onLoading(false);
+    });
     return () => { live = false; };
-  }, [items]);
+  }, [items, onError, onLoading]);
   return <>{features.map((feature) => <GeoJSON key={feature.id} data={feature.data} style={{ color: "#8068c8", weight: 2, fillColor: "#a995e6", fillOpacity: 0.18 }} />)}</>;
 }
 function AtlasMarkers({ items, selectedId, onSelect }: { items: ContentItem[]; selectedId?: string; onSelect: (item: ContentItem) => void }) {
@@ -150,14 +181,19 @@ function AtlasMarkers({ items, selectedId, onSelect }: { items: ContentItem[]; s
     return <CircleMarker key={item.id} center={group.center} radius={selectedId === item.id ? 9 : 6} pathOptions={{ color: selectedId === item.id ? "#6a4db8" : color, fillColor: selectedId === item.id ? "#9579e2" : color, fillOpacity: .92, weight: 2 }} eventHandlers={{ click: () => onSelect(item) }} />;
   })}</>;
 }
-function AtlasMap({ items, selectedId, selected, searchPoint, onSelect }: { items: ContentItem[]; selectedId?: string; selected: ContentItem | null; searchPoint: PlaceSearchResult | null; onSelect: (item: ContentItem) => void }) {
-  return <MapContainer className="atlas-map" center={[25, 8]} zoom={2} minZoom={2} maxZoom={17} scrollWheelZoom>
-    <TileLayer attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors' url={mapTileUrl} />
-    <MapActions />
-    <MapViewport selected={selected} searchPoint={searchPoint} />
-    <Boundaries items={items} />
-    <AtlasMarkers items={items.filter((item) => item.kind === "atlas_item" && itemCoordinates(item))} selectedId={selectedId} onSelect={onSelect} />
-  </MapContainer>;
+function AtlasMap({ items, selectedId, selected, searchPoint, onSelect, onBoundaryError, onBoundaryLoading }: {
+  items: ContentItem[]; selectedId?: string; selected: ContentItem | null; searchPoint: PlaceSearchResult | null;
+  onSelect: (item: ContentItem) => void; onBoundaryError: (failed: boolean) => void; onBoundaryLoading: (loading: boolean) => void;
+}) {
+  return <div className="atlas-map-shell">
+    <MapContainer className="atlas-map" center={[25, 8]} zoom={2} minZoom={2} maxZoom={17} scrollWheelZoom>
+      <TileLayer attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors' url={mapTileUrl} />
+      <MapActions />
+      <MapViewport selected={selected} searchPoint={searchPoint} />
+      <Boundaries items={items} onError={onBoundaryError} onLoading={onBoundaryLoading} />
+      <AtlasMarkers items={items.filter((item) => item.kind === "atlas_item" && itemCoordinates(item))} selectedId={selectedId} onSelect={onSelect} />
+    </MapContainer>
+  </div>;
 }
 
 export default function Atlas() {
@@ -168,6 +204,8 @@ export default function Atlas() {
   const [placeText, setPlaceText] = useState("");
   const [placeQuery, setPlaceQuery] = useState("");
   const [searchPoint, setSearchPoint] = useState<PlaceSearchResult | null>(null);
+  const [boundaryLoadError, setBoundaryLoadError] = useState(false);
+  const [boundaryLoading, setBoundaryLoading] = useState(false);
   const [timeScale, setTimeScale] = useState<"year" | "decade" | "century" | "era">("year");
   const [yearInput, setYearInput] = useState("");
   const [yearError, setYearError] = useState("");
@@ -310,9 +348,22 @@ export default function Atlas() {
     <section className="atlas-layout">
       <div className="atlas-map-card">
         <div className="atlas-map-heading"><div><span className="atlas-live-dot" /> Редакционная карта <small>2D · OpenStreetMap</small></div><span>{shownOnMap.length} {shownOnMap.length === 1 ? "место" : "мест"}</span></div>
-        <AtlasMap items={mapItems} selectedId={detail?.id} selected={detail} searchPoint={searchPoint} onSelect={selectItem} />
+        <AtlasMap items={mapItems} selectedId={detail?.id} selected={detail} searchPoint={searchPoint} onSelect={selectItem} onBoundaryError={setBoundaryLoadError} onBoundaryLoading={setBoundaryLoading} />
+        {boundaryLoading && <div className="atlas-boundary-error" role="status">Загружаем исторические границы…</div>}
+        {boundaryLoadError && <div className="atlas-boundary-error" role="alert">Некоторые GeoJSON-границы не удалось загрузить или проверить.</div>}
         {searchPoint && <div className="atlas-search-pin"><MapPin size={14} />{searchPoint.name}</div>}
         <div className="atlas-map-credit">Карта © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">OpenStreetMap</a> · Поиск мест — OpenStreetMap Nominatim · <a href="https://www.openstreetmap.org/fixthemap" target="_blank" rel="noreferrer">Сообщить об ошибке карты</a></div>
+        {!!boundaryQuery.data?.length && <div className="atlas-boundary-legend" aria-label="Опубликованные исторические границы">
+          <strong>Исторические границы в выбранном периоде</strong>
+          {boundaryQuery.data.map((boundary) => {
+            const data = boundary.data as AtlasData;
+            const sourceLinks = (data.sources || []).filter((source) => source.url);
+            return <div className="atlas-boundary-row" key={boundary.id} data-testid={`atlas-boundary-${boundary.id}`}>
+              <span><b>{data.historicalName || data.territoryName || boundary.title}</b><small>{data.territoryName && data.territoryName !== data.historicalName ? data.territoryName : ""}{typeof data.startYear === "number" ? ` · ${yearText(data.startYear)}${typeof data.endYear === "number" ? ` — ${yearText(data.endYear)}` : " · окончание не указано"}` : ""}</small></span>
+              {sourceLinks.map((source, index) => <a key={`${source.url}-${index}`} href={source.url} target="_blank" rel="noreferrer" aria-label={`Источник: ${source.label || source.url}`}><ExternalLink size={13} /></a>)}
+            </div>;
+          })}
+        </div>}
       </div>
       <aside className="atlas-side">
         <div className="atlas-side-top"><div><p className="eyebrow">Архив по месту и времени</p><h2>На карте</h2></div><span className="atlas-count">{resultItems.length}</span></div>
@@ -333,8 +384,8 @@ export default function Atlas() {
           {detail.imagePath && <img className="atlas-detail-image" src={pathFor(detail.imagePath)} alt="" loading="lazy" />}
           {detail.description && <p className="atlas-detail-summary">{detail.description}</p>}
           {(detail.data as AtlasData).context && <p className="atlas-detail-context">{(detail.data as AtlasData).context}</p>}
-          {((detail.data as AtlasData).placeName || (detail.data as AtlasData).startYear !== undefined) && <div className="atlas-detail-facts">{(detail.data as AtlasData).placeName && <span><MapPin size={13} />{(detail.data as AtlasData).placeName}</span>}{(detail.data as AtlasData).startYear !== undefined && <span>{yearText((detail.data as AtlasData).startYear)}{(detail.data as AtlasData).endYear !== undefined && (detail.data as AtlasData).endYear !== (detail.data as AtlasData).startYear ? ` — ${yearText((detail.data as AtlasData).endYear)}` : ""}{(detail.data as AtlasData).datePrecision && (detail.data as AtlasData).datePrecision !== "exact" ? ` · ${(detail.data as AtlasData).datePrecision === "approximate" ? "приблизительно" : (detail.data as AtlasData).datePrecision === "century" ? "век / период" : (detail.data as AtlasData).datePrecision === "decade" ? "десятилетие" : "диапазон"}` : ""}</span>}</div>}
-          {!!Object.keys((detail.data as AtlasData).details || {}).length && <dl className="atlas-detail-data">{Object.entries((detail.data as AtlasData).details || {}).filter(([, value]) => String(value).trim()).map(([key, value]) => <div key={key}><dt>{key}</dt><dd>{String(value)}</dd></div>)}</dl>}
+          {((detail.data as AtlasData).placeName || (detail.data as AtlasData).startYear !== undefined) && <div className="atlas-detail-facts">{(detail.data as AtlasData).placeName && <span><MapPin size={13} />{(detail.data as AtlasData).placeName}</span>}{(detail.data as AtlasData).startYear !== undefined && <span>{yearText((detail.data as AtlasData).startYear)}{(detail.data as AtlasData).endYear !== undefined && (detail.data as AtlasData).endYear !== (detail.data as AtlasData).startYear ? ` — ${yearText((detail.data as AtlasData).endYear)}` : ""}{(detail.data as AtlasData).dateType ? ` · ${dateTypeNames[(detail.data as AtlasData).dateType || ""] || (detail.data as AtlasData).dateType}` : ""}{(detail.data as AtlasData).datePrecision && (detail.data as AtlasData).datePrecision !== "exact" ? ` · ${(detail.data as AtlasData).datePrecision === "approximate" ? "приблизительно" : (detail.data as AtlasData).datePrecision === "century" ? "век / период" : (detail.data as AtlasData).datePrecision === "decade" ? "десятилетие" : "диапазон"}` : ""}</span>}</div>}
+          {!!Object.keys((detail.data as AtlasData).details || {}).length && <dl className="atlas-detail-data">{Object.entries((detail.data as AtlasData).details || {}).filter(([, value]) => String(value).trim()).map(([key, value]) => <div key={key}><dt>{detailFieldNames[key] || key}</dt><dd>{String(value)}</dd></div>)}</dl>}
           {!!(detail.data as AtlasData).sources?.length && <div className="atlas-detail-links"><strong>Источники</strong>{(detail.data as AtlasData).sources?.map((source, i) => source.url ? <a key={`${source.url}-${i}`} href={source.url} target="_blank" rel="noreferrer">{source.label || source.url}<ExternalLink size={12} /></a> : source.label && <span key={i}>{source.label}</span>)}</div>}
           {!!(detail.data as AtlasData).relatedItems?.length && <div className="atlas-detail-links"><strong>Связанные материалы</strong>{(detail.data as AtlasData).relatedItems?.map((related) => <RelatedItem key={related.id} id={related.id} relation={related.relation} onOpen={() => { setRelatedId(related.id); setSelected(null); setLocation(`/atlas?item=${encodeURIComponent(related.id)}`); }} />)}</div>}
         </article>}

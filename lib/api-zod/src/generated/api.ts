@@ -714,8 +714,13 @@ export const UpdateAdminSettingsResponse = zod.object({
 /**
  * @summary List all managed content
  */
+export const listAdminContentQueryQMax = 120;
+
+
+
 export const ListAdminContentQueryParams = zod.object({
-  "kind": zod.enum(['course', 'lesson', 'quiz', 'picture_of_day', 'card_of_day', 'atlas_item', 'atlas_era', 'atlas_boundary']).optional()
+  "kind": zod.enum(['course', 'lesson', 'quiz', 'picture_of_day', 'card_of_day', 'atlas_item', 'atlas_era', 'atlas_boundary']).optional(),
+  "q": zod.coerce.string().max(listAdminContentQueryQMax).optional()
 })
 
 export const ListAdminContentResponseItem = zod.object({
