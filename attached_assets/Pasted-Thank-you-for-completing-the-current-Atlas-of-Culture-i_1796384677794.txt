@@ -1,0 +1,225 @@
+Thank you for completing the current Atlas of Culture implementation. I have reviewed the progress report, and the Atlas can remain in its current Preview state for now. I do not want to publish the website yet.
+
+Let’s now continue developing the second major part of my original request: expanding the existing Virtual Museum with interactive 3D functionality.
+
+The Atlas work should be considered complete for this development stage. Please do not spend additional credits repeating its implementation or performing extensive checks unless a specific issue directly affects the new Virtual Museum functionality.
+
+Main objective: Develop an immersive 3D Virtual Museum
+
+I want to transform the existing Virtual Museum from a section focused mainly on art courses and educational materials into a more interactive experience where visitors can explore museum spaces and examine historical artifacts in 3D.
+
+There are two equally important directions:
+
+1. Fully navigable 3D museum environments.
+2. Individual interactive 3D artifacts and exhibits.
+
+Both should be treated as important parts of the Virtual Museum.
+
+1. Interactive 3D artifacts
+
+Develop a viewer that allows visitors to examine historical and cultural objects in three dimensions.
+
+Requirements:
+
+* Support GLB and glTF formats where compatible with the existing project.
+* Allow visitors to rotate objects freely through 360 degrees.
+* Support zooming in and out.
+* Allow examination of different sides and details of an object.
+* Include a convenient camera reset function.
+* Display the object against a clean background that makes it easy to examine.
+* Provide an information panel with the artifact’s name, creator or origin, approximate or exact date, historical period, country, purpose, description, and historical context.
+* Include photographs and reliable references where available.
+* Clearly distinguish verified information from approximate dates or uncertain interpretations.
+
+The viewer should work on desktop and mobile devices.
+
+2. Fully navigable 3D museum spaces
+
+This is an equally important part of the project.
+
+I want visitors to be able to enter a virtual museum and explore its actual 3D interior.
+
+It should not be limited to a floor plan, a static panorama, or a collection of separate room images.
+
+The experience should eventually include:
+
+* A complete 3D museum interior.
+* The ability to move around and look in different directions.
+* Multiple connected exhibition rooms.
+* Different architectural styles and interior designs.
+* 3D exhibits placed naturally throughout the rooms.
+* Interactive hotspots near exhibits.
+* Transitions between rooms.
+* Information about the museum and its exhibitions.
+
+For the first implementation, create one complete demonstration room with working navigation and several interactive exhibits. Design the architecture so that additional rooms and museums can be added later without rebuilding the system.
+
+3. Connection between rooms and artifacts
+
+The two 3D directions should work together.
+
+When visitors explore a room, they should be able to select an exhibit directly inside the 3D environment.
+
+After selecting an exhibit:
+
+* Open its detailed information.
+* Allow the visitor to switch to a separate, more detailed 3D viewer.
+* Preserve the selected artifact when switching between the room and its detailed view.
+* Provide a convenient way to return to the museum room.
+
+Use shared artifact records so the same object is not duplicated across the catalog, museum room, and other website sections.
+
+4. Editor and museum management system
+
+I want the Virtual Museum to become expandable by editors without requiring a programmer to manually change the code for every new museum or artifact.
+
+Please integrate the new functionality into the existing administration and content-management system.
+
+Authorized editors should eventually be able to:
+
+Create museums:
+
+* Enter the museum name, country, city, history, and description.
+* Add photographs and other information.
+
+Create and manage rooms:
+
+* Upload a 3D interior model.
+* Add room names and descriptions.
+* Connect rooms to create a navigable museum.
+* Preview the environment.
+
+Add artifacts:
+
+* Upload GLB/glTF models.
+* Add photographs and descriptions.
+* Enter the date, historical period, country, origin, purpose, and sources.
+* Add licensing and attribution information.
+* Associate artifacts with specific museums and rooms.
+
+Arrange exhibitions:
+
+* Place artifacts inside 3D rooms.
+* Configure their positions.
+* Add interactive hotspots.
+* Connect hotspots to the correct artifact records.
+* Preview the exhibition before publication.
+
+Manage publication:
+
+* Save drafts.
+* Preview unpublished content.
+* Publish approved museums, rooms, and exhibits.
+* Edit or hide existing content.
+
+Use the existing authentication and role permissions. Do not create a separate administration system.
+
+If a complete visual 3D editor is too complex for the current stage, implement a reliable basic placement interface first and keep the architecture extensible for future improvements.
+
+5. External 3D models and future scanning
+
+The platform should support adding ready-made 3D models obtained from museum open collections and other sources that permit reuse.
+
+Potential sources for future content include:
+
+* Smithsonian 3D collections.
+* Sketchfab models with suitable licenses.
+* Europeana collections where reusable 3D assets are available.
+
+Do not assume that every model is freely reusable. Store the source, creator, license, and attribution requirements with each uploaded asset.
+
+The upload system should also allow us to add our own 3D scans in the future.
+
+A custom scanning application is not required at this stage.
+
+6. Technical implementation
+
+Please inspect the existing architecture before selecting technologies.
+
+Possible technologies include:
+
+* Three.js or React Three Fiber for navigable 3D environments.
+* A lightweight web-based model viewer for individual artifacts.
+* GLB/glTF for 3D assets.
+
+Use the technologies that best fit the current project rather than introducing unnecessary dependencies.
+
+Performance is important:
+
+* Load 3D content only when visitors open the relevant experience.
+* Optimize models and textures.
+* Avoid loading every artifact simultaneously.
+* Consider file size and mobile device capabilities.
+* Use appropriate loading indicators.
+* Provide a fallback with photographs and descriptions when 3D rendering is unavailable.
+
+Inspect the existing file storage system before implementing uploads. Store large 3D files separately from the main relational database whenever the existing infrastructure supports it. Do not introduce paid external storage or services without approval.
+
+7. Connection with the Atlas of Culture
+
+The Atlas and Virtual Museum should remain separate but connected sections.
+
+The Atlas continues to provide geographical and historical information.
+
+The Virtual Museum provides the immersive 3D experience.
+
+In the future, a visitor should be able to:
+
+1. Open the Atlas of Culture.
+2. Select a country or city.
+3. Find a museum.
+4. Open its museum record.
+5. Enter its corresponding 3D virtual environment, if available.
+
+Reuse existing museum records where possible. Do not create duplicate records or unnecessarily modify the completed Atlas.
+
+8. Design and preservation requirements
+
+Preserve the current website design, colors, typography, navigation, and responsive layout.
+
+The new 3D functionality should feel like a natural extension of the existing Virtual Museum.
+
+Keep the user-facing interface in Russian.
+
+Please also preserve:
+
+* Existing art courses and educational materials.
+* The book tracker and reading diary.
+* The Atlas of Culture.
+* Existing user accounts and authentication.
+* Existing database records and user progress.
+* Other working website sections.
+
+Do not rebuild the website, reset the database, delete existing content, or make destructive migrations.
+
+Do not add decorative controls that do not perform real actions.
+
+The website does not need to be published to implement and test these features. Continue working in the existing project and Preview environment.
+
+9. Development approach and final verification
+
+Please implement the functionality in a structured way, prioritizing a working result over an unnecessarily large unfinished system.
+
+Suggested order:
+
+1. Inspect and prepare the existing Virtual Museum architecture.
+2. Implement the interactive 3D artifact viewer.
+3. Integrate model uploads and artifact metadata into the existing editor.
+4. Create one navigable 3D demonstration room.
+5. Place interactive artifacts inside the room.
+6. Connect room exhibits to their detailed artifact viewers.
+7. Verify desktop and mobile usability.
+8. Test existing website functionality and run the available type checks, tests, and production build.
+
+If some advanced functionality cannot be completed in this development stage, leave a clean technical foundation and explain what remains.
+
+At the end, provide a report in Russian describing:
+
+* Which features have been implemented.
+* What can already be tested in Preview.
+* Which parts are fully functional and which are prototypes.
+* What remains to be developed.
+* Any storage, performance, or technical limitations.
+* Whether existing website functionality and data were preserved.
+
+Thank you. Please continue from the current project state and build upon the existing work rather than replacing it.

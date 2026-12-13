@@ -1,0 +1,117 @@
+We are now expanding the existing Virtual Museum into an interactive 3D museum experience.
+
+This is a new development direction within the existing website. Do not rebuild the website or replace existing museum and art education features.
+
+IMPORTANT: First inspect the existing Virtual Museum, its routes, components, database, admin/editor system, authentication, file storage, and current design. Reuse existing infrastructure wherever possible.
+
+Main objective
+
+Develop two equally important features:
+
+1. Interactive 3D museum spaces that visitors can explore.
+2. Individual 3D artifacts that visitors can rotate, zoom in on, and study.
+
+Phase 1: Interactive 3D artifact viewer
+
+Implement a working 3D artifact viewer.
+
+Requirements:
+
+* Support GLB and glTF models where technically feasible.
+* Allow visitors to rotate models freely.
+* Support zooming and viewing different sides.
+* Provide a reset camera/view option.
+* Display the artifact against a clean, neutral background.
+* Provide an information panel with the artifact title, creator or origin, date or historical period, country, description, purpose, historical context, and sources.
+* Support loading states, model errors, and missing-model fallbacks.
+* Make the viewer usable on desktop and mobile.
+
+Do not use decorative placeholders presented as real historical artifacts.
+
+Phase 2: First navigable 3D museum room
+
+Create the technical foundation for a complete 3D museum environment.
+
+Requirements:
+
+* A real navigable 3D space, not just a floor plan or a static panoramic image.
+* Visitors should be able to explore the room using appropriate desktop and mobile controls.
+* Support placing 3D artifact models inside the room.
+* Allow visitors to select an artifact using an interactive hotspot.
+* Selecting an artifact should open its detailed 3D viewer and information.
+* Keep the room and artifact data connected to their canonical records.
+* Design the architecture so that additional rooms and museums can be added later.
+
+Start with one functional demonstration room. Do not attempt to create a large collection of complete museums in this task.
+
+Editor functionality
+
+Integrate the new features into the existing admin/editor system.
+
+Authorized editors should be able to:
+
+* Create a museum record.
+* Upload a 3D room model.
+* Upload individual artifact models.
+* Add artifact metadata, images, descriptions, dates, sources, and licensing information.
+* Associate artifacts with a museum and room.
+* Place artifacts in the room and configure their position.
+* Preview the room and artifact before publication.
+* Save drafts and publish content.
+
+Prefer a visual placement interface if it can be implemented reliably within the existing architecture. Otherwise, provide a functional, understandable placement interface and report its limitations.
+
+Use existing authentication and role permissions. Do not create a second admin panel.
+
+Storage and performance
+
+* Inspect existing file storage before implementing uploads.
+* Do not store large 3D binary files directly in the main relational database.
+* Use the existing supported storage solution where possible.
+* Do not introduce paid external services without approval.
+* Validate file types and sizes.
+* Optimize models and textures where possible.
+* Lazy-load 3D content only when a visitor opens it.
+* Avoid loading every artifact at once.
+* Provide a fallback for devices that cannot render the 3D experience reliably.
+
+Design
+
+Preserve the existing Virtual Museum visual identity, navigation, colors, typography, and responsive layout.
+
+The 3D experience should feel like a natural part of the existing website, not a separate unrelated application.
+
+Keep the user-facing interface in Russian.
+
+Strict preservation rules
+
+* Do not recreate the existing website.
+* Do not remove or replace existing art courses, lessons, or museum content.
+* Do not modify the Atlas of Culture unnecessarily.
+* Do not change authentication or existing user roles.
+* Do not delete or reset database records.
+* Do not make destructive database migrations.
+* Do not change production data.
+* Do not add non-functional buttons or fake 3D interactions.
+* Avoid unrelated refactoring.
+
+Before any risky database or storage change, stop and explain the impact.
+
+Testing and final report
+
+Test:
+
+* Uploading and viewing a valid 3D model.
+* Rotation and zoom.
+* Artifact information.
+* Opening an artifact from inside a 3D room.
+* Room navigation.
+* Editor permissions.
+* Draft and publication workflow.
+* Desktop and mobile usability.
+* Existing Virtual Museum functionality.
+* TypeScript checks, tests, and production build.
+
+If a feature cannot be completed safely, do not simulate it. Explain what is missing and why.
+
+At the end, provide a Russian report describing what was implemented, what works, what remains unfinished, any storage or performance limitations, and whether existing website functionality and data were preserved.

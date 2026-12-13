@@ -1,0 +1,99 @@
+Continue the existing Atlas of Culture implementation from exactly where the previous task stopped.
+
+IMPORTANT: The previous work was interrupted because the daily free credits quota was reached. Do NOT restart the task, recreate the implementation, or repeat completed steps. First inspect the current project state, review the previous task and its progress, and identify precisely what remains unfinished.
+
+1. Preserve completed work
+
+The previous implementation already included:
+
+* Atlas frontend and map interface.
+* Leaflet integration for the interactive 2D map.
+* OpenAPI contract for Atlas endpoints.
+* Generated API client types.
+* TypeScript checks for the API, web, and database packages.
+
+Verify these parts before changing anything. Do not rewrite working code or reinstall dependencies unnecessarily.
+
+2. Finish the unfinished backend work
+
+Continue implementing and verifying:
+
+* Server-side validation of Atlas data.
+* Retrieval of published materials for the selected year or historical period.
+* Retrieval of actually available years and periods.
+* Opening and navigating between linked records.
+* Place search and location selection.
+* Secure GeoJSON upload, validation, storage, and retrieval.
+* Historical boundary data handling, including date intervals and source information.
+
+Use the existing managed_content system, publication statuses, permissions, and database architecture. Do not create a duplicate content-management system or insert fictional historical records.
+
+3. Finish the editor interface
+
+Check that editors and administrators can:
+
+* Create and edit Atlas entries.
+* Add dates, date types, descriptions, sources, and locations.
+* Select a location on the map.
+* Upload and preview GeoJSON files.
+* Define historical territory names and date intervals.
+* Save entries as drafts and publish them.
+* Correct, hide, or unpublish materials according to their permissions.
+
+Only published materials must be visible to ordinary users. Preserve the existing role-based access control and admin panel.
+
+4. Verify the map and timeline
+
+Test the actual implementation:
+
+* Whole-world view and selection of a specific country, city, or region.
+* Working 2D map navigation, zoom, and markers.
+* Synchronization between map markers and the side event list.
+* Selecting a list item moves the map to its location.
+* Selecting a marker highlights the corresponding list item.
+* Filters by year, decade, century, and historical period.
+* Historical boundaries change according to published GeoJSON data and selected dates.
+* Missing data is displayed honestly. Do not generate fake events, dates, boundaries, or locations.
+* If no materials exist for a selected period, show a clear empty state.
+
+Do not add a non-functional 3D toggle. Keep the working 2D map as the current implementation.
+
+5. Test security, compatibility, and performance
+
+* Verify that users without editor permissions cannot create, edit, publish, or upload editorial data.
+* Verify that unpublished materials and GeoJSON files are not exposed publicly.
+* Check mobile and desktop layouts.
+* Check loading, empty states, error handling, and map interactions.
+* Avoid loading the entire historical database at once.
+* Run TypeScript checks, tests, and production build.
+* Check that authentication still works.
+
+6. Protect the rest of the project
+
+Do NOT:
+
+* Rebuild the website from scratch.
+* Redesign unrelated pages.
+* Modify the book tracker or its data.
+* Reset, delete, or overwrite existing database records.
+* Change authentication unnecessarily.
+* Add fictional sample historical content.
+* Implement unrelated future features such as the relationship graph, thematic routes, or 3D historical reconstructions.
+
+Use small, safe changes and preserve all existing user data.
+
+7. Final report
+
+When finished, provide a clear report:
+
+1. What was already completed and preserved.
+2. What you implemented during this continuation.
+3. Which Atlas features are actually working.
+4. Whether GeoJSON upload and historical boundaries work.
+5. Whether editor permissions and publication workflow work.
+6. Results of tests, TypeScript checks, and production build.
+7. Any remaining issues or features that could not be completed.
+
+Do not report a feature as working unless you have actually tested it.
+
+The goal is to finish the interrupted Atlas of Culture task, not to start a new development phase.
