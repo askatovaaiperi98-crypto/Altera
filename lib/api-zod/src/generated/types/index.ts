@@ -31,6 +31,8 @@ export * from './currentUser';
 export * from './diaryEntry';
 export * from './errorEnvelope';
 export * from './healthStatus';
+export * from './importCheck';
+export * from './importCheckResult';
 export * from './listAdminAuditParams';
 export * from './listAdminContentParams';
 export * from './listAdminUsersParams';

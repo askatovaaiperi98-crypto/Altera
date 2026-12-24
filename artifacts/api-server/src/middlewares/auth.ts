@@ -48,7 +48,11 @@ async function seedAccessCatalog(): Promise<void> {
       rolePermissionMap[roleId].map((permissionId) => ({ roleId, permissionId })),
     );
     await db.insert(rolePermissionsTable).values(links).onConflictDoNothing();
-  })();
+  })().catch((error: unknown) => {
+    // Do not cache a failed attempt, otherwise every later request fails too.
+    catalogSeed = undefined;
+    throw error;
+  });
   await catalogSeed;
 }
 

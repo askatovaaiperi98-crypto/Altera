@@ -1,5 +1,6 @@
 import {
   createContext,
+  useCallback,
   useContext,
   useEffect,
   useMemo,
@@ -8,58 +9,36 @@ import {
   type ReactNode,
 } from "react";
 import { useUser } from "@clerk/react";
-import type { UserData } from "@workspace/api-client-react";
+import {
+  assignGuestTo,
+  clearPending,
+  demoData,
+  emptyData,
+  hasUserData,
+  mergeData,
+  normalizeData,
+  readGuest,
+  readLegacy,
+  readPending,
+  recordIds,
+  withEarnedDays,
+  withoutDemo,
+  writeGuest,
+  writePending,
+  type Book,
+  type DiaryEntry,
+  type QuizResult,
+  type Session,
+  type UserSnapshot,
+} from "@/lib/user-data";
+import { localDate } from "@/lib/activity";
 
-export type BookStatus = "currentlyReading" | "wantToRead" | "read" | "onHold";
-export type Book = {
-  id: string;
-  title: string;
-  author: string;
-  pages: number;
-  currentPage: number;
-  genre: string;
-  startDate: string;
-  finishDate: string;
-  status: BookStatus;
-  rating: number;
-  description: string;
-  notes: string;
-  quotes: string[];
-  coverDataUrl: string;
-  coverPath?: string;
-  customShelves: string[];
-  history: { date: string; page: number }[];
-};
-export type Session = {
-  id: string;
-  date: string;
-  durationSeconds: number;
-  bookId: string;
-  pagesRead: number;
-};
-export type DiaryEntry = {
-  id: string;
-  date: string;
-  bookId: string;
-  pages: number;
-  timeMinutes: number;
-  mood: string;
-  note: string;
-  rating: number;
-};
-type QuizResult = { id?: string; date: string; score: number; total?: number; quizId?: string };
-type LocalData = {
-  books: Book[];
-  sessions: Session[];
-  diary: DiaryEntry[];
-  goal: number;
-  completedLessons: string[];
-  quizResults: QuizResult[];
-  artActivityDates: string[];
-  shelves: string[];
-};
+export type { Book, BookStatus, DiaryEntry, Session } from "@/lib/user-data";
+
 type Setter<T> = (value: T | ((current: T) => T)) => void;
-type Store = LocalData & {
+type Store = UserSnapshot & {
+  /** False for guests, whose records live only in this browser. */
+  isAccount: boolean;
   toast: string;
   setToast: (value: string) => void;
   setBooks: Setter<Book[]>;
@@ -70,172 +49,56 @@ type Store = LocalData & {
   setQuizResults: Setter<QuizResult[]>;
   setArtActivityDates: Setter<string[]>;
   setShelves: Setter<string[]>;
+  /** Counts today towards the streak; repeated calls change nothing. */
+  markActivity: () => void;
   reset: () => void;
 };
 
-const today = new Date().toISOString().slice(0, 10);
-const storageKey = "list-leaf-v1";
-const backupKey = "list-leaf-v1-local-backup";
-const seedBooks: Book[] = [
-  {
-    id: "b1",
-    title: "Маленький принц",
-    author: "Антуан де Сент-Экзюпери",
-    pages: 96,
-    currentPage: 64,
-    genre: "Проза",
-    startDate: today,
-    finishDate: "",
-    status: "currentlyReading",
-    rating: 0,
-    description: "История о встрече, которая помогает увидеть главное.",
-    notes: "",
-    quotes: ["Зорко одно лишь сердце. Самого главного глазами не увидишь."],
-    coverDataUrl: "",
-    customShelves: ["Вечернее чтение"],
-    history: [{ date: today, page: 64 }],
-  },
-  {
-    id: "b2",
-    title: "Норвежский лес",
-    author: "Харуки Мураками",
-    pages: 384,
-    currentPage: 0,
-    genre: "Роман",
-    startDate: "",
-    finishDate: "",
-    status: "wantToRead",
-    rating: 0,
-    description: "",
-    notes: "",
-    quotes: [],
-    coverDataUrl: "",
-    customShelves: [],
-    history: [],
-  },
-  {
-    id: "b3",
-    title: "Письма к молодому поэту",
-    author: "Райнер Мария Рильке",
-    pages: 128,
-    currentPage: 128,
-    genre: "Эссе",
-    startDate: "2025-02-10",
-    finishDate: "2025-03-02",
-    status: "read",
-    rating: 5,
-    description: "",
-    notes: "Тихая книга, к которой хочется возвращаться.",
-    quotes: ["Будьте терпеливы ко всему нерешённому в вашем сердце."],
-    coverDataUrl: "",
-    customShelves: ["Любимое"],
-    history: [],
-  },
-  {
-    id: "b4",
-    title: "Сад на краю света",
-    author: "Клэр Кигэн",
-    pages: 176,
-    currentPage: 0,
-    genre: "Современная проза",
-    startDate: "",
-    finishDate: "",
-    status: "onHold",
-    rating: 0,
-    description: "",
-    notes: "",
-    quotes: [],
-    coverDataUrl: "",
-    customShelves: [],
-    history: [],
-  },
-];
+const saveDelayMs = 700;
+const retryDelayMs = 15_000;
 
-function initialData(): LocalData {
-  return {
-    books: seedBooks,
-    sessions: [
-      { id: "s1", date: today, durationSeconds: 1560, bookId: "b1", pagesRead: 12 },
-    ],
-    diary: [
-      {
-        id: "d1",
-        date: today,
-        bookId: "b1",
-        pages: 12,
-        timeMinutes: 26,
-        mood: "Спокойно",
-        note: "Несколько страниц перед сном — и день стал тише.",
-        rating: 0,
-      },
-    ],
-    goal: 24,
-    completedLessons: ["intro"],
-    quizResults: [],
-    artActivityDates: [today],
-    shelves: ["Вечернее чтение", "Любимое"],
-  };
-}
-
-function emptyData(): LocalData {
-  return {
-    books: [],
-    sessions: [],
-    diary: [],
-    goal: 24,
-    completedLessons: [],
-    quizResults: [],
-    artActivityDates: [],
-    shelves: [],
-  };
-}
-
-function normalizeData(value: Partial<LocalData> | null | undefined): LocalData {
-  const source = value ?? {};
-  return {
-    books: (Array.isArray(source.books) ? source.books : []).map((book) => ({
-      ...book,
-      coverDataUrl: book.coverDataUrl ?? "",
-      coverPath: book.coverPath ?? "",
-      customShelves: Array.isArray(book.customShelves) ? book.customShelves : [],
-      history: Array.isArray(book.history) ? book.history : [],
-      quotes: Array.isArray(book.quotes) ? book.quotes : [],
-    })),
-    sessions: Array.isArray(source.sessions) ? source.sessions : [],
-    diary: Array.isArray(source.diary) ? source.diary : [],
-    goal: Number.isFinite(source.goal) ? Number(source.goal) : 24,
-    completedLessons: Array.isArray(source.completedLessons) ? source.completedLessons : [],
-    quizResults: Array.isArray(source.quizResults) ? source.quizResults : [],
-    artActivityDates: Array.isArray(source.artActivityDates) ? source.artActivityDates : [],
-    shelves: Array.isArray(source.shelves) ? source.shelves : [],
-  };
-}
-
-function readLocalSnapshot(): LocalData | null {
-  try {
-    const value = localStorage.getItem(storageKey);
-    return value ? normalizeData(JSON.parse(value) as Partial<LocalData>) : null;
-  } catch {
-    return null;
+class RequestError extends Error {
+  constructor(message: string, readonly status: number) {
+    super(message);
   }
 }
 
-function hasUserData(data: LocalData): boolean {
-  return data.books.length > 0 ||
-    data.sessions.length > 0 ||
-    data.diary.length > 0 ||
-    data.completedLessons.length > 0 ||
-    data.quizResults.length > 0 ||
-    data.artActivityDates.length > 0 ||
-    data.shelves.length > 0;
-}
-
-async function readResponse(response: Response): Promise<any> {
+/** Every call names the account it is for; the server compares it to the session. */
+async function accountRequest(userId: string, path: string, method = "GET", body?: unknown): Promise<any> {
+  const response = await fetch(`/api/me/${path}`, {
+    method,
+    credentials: "include",
+    cache: "no-store",
+    headers: {
+      "X-Account-Id": userId,
+      ...(body === undefined ? {} : { "Content-Type": "application/json" }),
+    },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
   if (!response.ok) {
     const payload = await response.json().catch(() => ({}));
-    throw new Error(payload.error || `Request failed (${response.status})`);
+    throw new RequestError(payload.error || `Request failed (${response.status})`, response.status);
   }
   return response.json();
+}
+
+type ImportCandidate = { source: "guest" | "legacy"; data: UserSnapshot };
+
+/** Finds browser records that this new account may take over, if there are any. */
+async function findImportCandidate(userId: string): Promise<ImportCandidate | null> {
+  const guest = readGuest();
+  if (guest) {
+    const data = withoutDemo(guest);
+    if (hasUserData(data)) return { source: "guest", data };
+  }
+  const legacy = readLegacy();
+  if (!legacy) return null;
+  const data = withoutDemo(legacy);
+  if (!hasUserData(data)) return null;
+  const { claimable } = await accountRequest(userId, "import/check", "POST", {
+    recordIds: recordIds(data),
+  });
+  return claimable ? { source: "legacy", data } : null;
 }
 
 function MigrationReview({
@@ -245,7 +108,7 @@ function MigrationReview({
   busy,
   error,
 }: {
-  data: LocalData;
+  data: UserSnapshot;
   onImport: () => void;
   onStartFresh: () => void;
   busy: boolean;
@@ -260,7 +123,7 @@ function MigrationReview({
         <p className="eyebrow">Перенос данных</p>
         <h2 id="migration-title">Нашли записи в этом браузере</h2>
         <p className="subtitle">
-          Просмотрите состав и подтвердите импорт. Исходную копию мы сохраним в браузере.
+          Перенесите их в свой аккаунт, только если это ваши записи. Копия останется в этом браузере.
         </p>
         <div className="migration-counts">
           <div><strong>{data.books.length}</strong><span>книг</span></div>
@@ -296,187 +159,213 @@ export function StoreProvider({
   localOnly?: boolean;
 }) {
   const { user } = useUser();
-  const localAtStart = useRef<LocalData | null>(readLocalSnapshot());
-  const shouldReviewLocal = useRef(Boolean(localAtStart.current));
-  const [data, setData] = useState<LocalData>(
-    () => localAtStart.current ?? initialData(),
+  if (!localOnly && !user) {
+    return <div className="auth-loading" role="status">Загружаем ваши записи…</div>;
+  }
+  const userId = localOnly ? null : user!.id;
+  // The key gives every account (and the guest) its own state: nothing held in
+  // memory for one of them can survive into another.
+  return <AccountStore key={userId ?? "guest"} userId={userId}>{children}</AccountStore>;
+}
+
+function AccountStore({ children, userId }: { children: ReactNode; userId: string | null }) {
+  const [data, setData] = useState<UserSnapshot>(
+    () => (userId ? emptyData() : readGuest() ?? demoData()),
   );
   const [toast, setToast] = useState("");
   const [syncState, setSyncState] = useState<"loading" | "ready" | "review" | "error">(
-    localOnly ? "ready" : "loading",
+    userId ? "loading" : "ready",
   );
+  const [candidate, setCandidate] = useState<ImportCandidate | null>(null);
   const [migrationBusy, setMigrationBusy] = useState(false);
   const [migrationError, setMigrationError] = useState("");
-  const syncEnabled = useRef(false);
-  const currentUserId = useRef<string | undefined>(undefined);
+  const latest = useRef(data);
+  latest.current = data;
+  /** The snapshot that is already stored; anything else still has to be saved. */
+  const saved = useRef(data);
+  const saving = useRef(false);
+  const mounted = useRef(true);
+  const timer = useRef<number | undefined>(undefined);
+
+  const adopt = useCallback((snapshot: UserSnapshot) => {
+    saved.current = snapshot;
+    setData(snapshot);
+    setSyncState("ready");
+  }, []);
 
   useEffect(() => {
-    if (localOnly) {
-      currentUserId.current = undefined;
-      syncEnabled.current = false;
-      setSyncState("ready");
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+      window.clearTimeout(timer.current);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!userId) return;
+    let cancelled = false;
+    (async () => {
+      const payload = await accountRequest(userId, "data");
+      const remote = normalizeData(payload.data);
+      const pending = readPending(userId);
+      const found =
+        pending || payload.importedAt || hasUserData(remote)
+          ? null
+          : await findImportCandidate(userId);
+      if (cancelled) return;
+      if (found) {
+        setCandidate(found);
+        setSyncState("review");
+        return;
+      }
+      adopt(remote);
+      // Changes that did not reach the server last time are saved again.
+      if (pending) setData(mergeData(remote, pending));
+    })().catch(() => {
+      if (!cancelled) setSyncState("error");
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [userId, adopt]);
+
+  // One request at a time, always with the newest snapshot, so an older save
+  // can never land on top of a newer one.
+  const save = useCallback(async () => {
+    if (!userId || saving.current || latest.current === saved.current) return;
+    const snapshot = latest.current;
+    saving.current = true;
+    let nextDelay: number | null = null;
+    try {
+      await accountRequest(userId, "data", "PUT", snapshot);
+      saved.current = snapshot;
+      if (latest.current === snapshot) clearPending(userId);
+      else nextDelay = 0;
+    } catch (error) {
+      const status = error instanceof RequestError ? error.status : 0;
+      if (status === 409) {
+        setToast("В браузере открыт другой аккаунт. Обновите страницу.");
+      } else {
+        setToast("Не удалось сохранить изменения в аккаунте. Попробуем ещё раз.");
+        if (status !== 400 && status !== 413) nextDelay = retryDelayMs;
+      }
+    } finally {
+      saving.current = false;
+    }
+    if (nextDelay !== null && mounted.current) {
+      window.clearTimeout(timer.current);
+      timer.current = window.setTimeout(() => void save(), nextDelay);
+    }
+  }, [userId]);
+
+  useEffect(() => {
+    if (syncState !== "ready" || data === saved.current) return;
+    if (!userId) {
+      if (writeGuest(data)) saved.current = data;
+      else setToast("Хранилище браузера заполнено. Скачайте копию данных в профиле.");
       return;
     }
-    if (!user?.id || currentUserId.current === user.id) return;
-    currentUserId.current = user.id;
-    syncEnabled.current = false;
-    setSyncState("loading");
-    fetch("/api/me/data", { credentials: "include" })
-      .then(readResponse)
-      .then((payload) => {
-        const remote = normalizeData(payload.data as Partial<LocalData>);
-        const remoteExists = hasUserData(remote);
-        if (remoteExists || payload.importedAt) {
-          if (localAtStart.current) {
-            try {
-              if (!localStorage.getItem(backupKey)) {
-                localStorage.setItem(backupKey, JSON.stringify(localAtStart.current));
-              }
-            } catch {
-              setToast("Не удалось сохранить резервную копию локальных записей.");
-            }
-          }
-          setData(remote);
-          syncEnabled.current = true;
-          setSyncState("ready");
-          return;
-        }
+    writePending(userId, data);
+    window.clearTimeout(timer.current);
+    timer.current = window.setTimeout(() => void save(), saveDelayMs);
+  }, [data, syncState, userId, save]);
 
-        if (shouldReviewLocal.current && localAtStart.current && hasUserData(localAtStart.current)) {
-          setData(localAtStart.current);
-          setSyncState("review");
-          return;
-        }
-
-        setData(emptyData());
-        syncEnabled.current = true;
-        setSyncState("ready");
-      })
-      .catch((error: unknown) => {
-        setMigrationError(error instanceof Error ? error.message : "Не удалось загрузить данные.");
-        setSyncState("error");
-      });
-  }, [user?.id, localOnly]);
-
+  // Picks up changes made on another device or tab when this one is reopened.
   useEffect(() => {
-    if (syncState === "loading" || syncState === "error") return;
-    if (syncState !== "review") {
+    if (!userId || syncState !== "ready") return;
+    const refresh = async () => {
+      if (document.visibilityState !== "visible") return;
+      const before = latest.current;
+      if (saving.current || before !== saved.current) return;
       try {
-        localStorage.setItem(storageKey, JSON.stringify(data));
+        const remote = normalizeData((await accountRequest(userId, "data")).data);
+        const untouched = latest.current === before && saved.current === before && !saving.current;
+        if (mounted.current && untouched && JSON.stringify(remote) !== JSON.stringify(before)) {
+          adopt(remote);
+        }
       } catch {
-        setToast("Хранилище браузера заполнено. Проверьте резервную копию.");
+        // The current copy stays on screen; the next change reports problems.
       }
-    }
-    if (localOnly || !syncEnabled.current || syncState !== "ready") return;
-    const timer = window.setTimeout(() => {
-      fetch("/api/me/data", {
-        method: "PUT",
-        credentials: "include",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(data),
-      })
-        .then(readResponse)
-        .catch(() => setToast("Изменение сохранено локально, но не удалось синхронизировать его с аккаунтом."));
-    }, 700);
-    return () => window.clearTimeout(timer);
-  }, [data, syncState, localOnly]);
+    };
+    document.addEventListener("visibilitychange", refresh);
+    return () => document.removeEventListener("visibilitychange", refresh);
+  }, [userId, syncState, adopt]);
 
   useEffect(() => {
     if (!toast) return;
-    const timer = window.setTimeout(() => setToast(""), 3600);
-    return () => window.clearTimeout(timer);
+    const id = window.setTimeout(() => setToast(""), 3600);
+    return () => window.clearTimeout(id);
   }, [toast]);
 
-  const completeImport = async (importData: LocalData) => {
+  const completeImport = async (source: ImportCandidate["source"] | null, importData: UserSnapshot) => {
+    if (!userId) return;
     setMigrationBusy(true);
     setMigrationError("");
-    const importId = crypto.randomUUID();
     try {
-      if (localAtStart.current) {
-        localStorage.setItem(backupKey, JSON.stringify(localAtStart.current));
-      }
-      const payload = await readResponse(
-        await fetch("/api/me/import", {
-          method: "POST",
-          credentials: "include",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ importId, data: importData }),
-        }),
-      );
-      const importedData = normalizeData(payload.data as Partial<LocalData>);
-      setData(importedData);
-      shouldReviewLocal.current = false;
-      syncEnabled.current = true;
-      setSyncState("ready");
+      const payload = await accountRequest(userId, "import", "POST", {
+        importId: crypto.randomUUID(),
+        data: importData,
+      });
+      if (source === "guest") assignGuestTo(userId);
+      if (!mounted.current) return;
+      setCandidate(null);
+      adopt(normalizeData(payload.data));
       setToast("Данные аккаунта готовы к работе.");
-    } catch (error) {
-      setMigrationError(error instanceof Error ? error.message : "Импорт не завершился.");
+    } catch {
+      setMigrationError("Не удалось завершить перенос. Попробуйте ещё раз.");
     } finally {
       setMigrationBusy(false);
     }
   };
 
-  const value = useMemo<Store>(
-    () => ({
+  const value = useMemo<Store>(() => {
+    const update = (change: (current: UserSnapshot) => Partial<UserSnapshot>) =>
+      setData((current) => withEarnedDays(current, { ...current, ...change(current) }));
+    const setter =
+      <K extends keyof UserSnapshot>(key: K) =>
+      (value: UserSnapshot[K] | ((current: UserSnapshot[K]) => UserSnapshot[K])) =>
+        update((current) => ({
+          [key]: typeof value === "function" ? value(current[key]) : value,
+        }) as Partial<UserSnapshot>);
+    const withToday = (dates: string[]) => [...new Set([...dates, localDate()])];
+    return {
       ...data,
+      isAccount: Boolean(userId),
       toast,
       setToast,
-      setBooks: (value) =>
-        setData((current) => ({
-          ...current,
-          books: typeof value === "function" ? value(current.books) : value,
-        })),
-      setSessions: (value) =>
-        setData((current) => ({
-          ...current,
-          sessions: typeof value === "function" ? value(current.sessions) : value,
-        })),
-      setDiary: (value) =>
-        setData((current) => ({
-          ...current,
-          diary: typeof value === "function" ? value(current.diary) : value,
-        })),
-      setGoal: (goal) => setData((current) => ({ ...current, goal })),
+      setBooks: setter("books"),
+      setSessions: setter("sessions"),
+      setDiary: setter("diary"),
+      setGoal: setter("goal"),
+      setArtActivityDates: setter("artActivityDates"),
+      setShelves: setter("shelves"),
       setLessons: (value) =>
-        setData((current) => {
-          const completedLessons =
-            typeof value === "function" ? value(current.completedLessons) : value;
+        update((current) => {
+          const completedLessons = [
+            ...new Set(typeof value === "function" ? value(current.completedLessons) : value),
+          ];
+          const learned = completedLessons.some((id) => !current.completedLessons.includes(id));
           return {
-            ...current,
             completedLessons,
-            artActivityDates: [...new Set([...current.artActivityDates, today])],
+            artActivityDates: learned
+              ? withToday(current.artActivityDates)
+              : current.artActivityDates,
           };
         }),
-      setQuizResults: (quizResults) =>
-        setData((current) => {
-          const nextQuizResults =
-            typeof quizResults === "function"
-              ? quizResults(current.quizResults)
-              : quizResults;
-          return {
-            ...current,
-            quizResults: nextQuizResults,
-            artActivityDates: [...new Set([...current.artActivityDates, today])],
-          };
-        }),
-      setArtActivityDates: (value) =>
-        setData((current) => ({
-          ...current,
-          artActivityDates:
-            typeof value === "function" ? value(current.artActivityDates) : value,
+      setQuizResults: (value) =>
+        update((current) => ({
+          quizResults: (typeof value === "function" ? value(current.quizResults) : value).map(
+            (result) => (result.id ? result : { ...result, id: makeId() }),
+          ),
         })),
-      setShelves: (value) =>
-        setData((current) => ({
-          ...current,
-          shelves: typeof value === "function" ? value(current.shelves) : value,
-        })),
+      markActivity: () =>
+        update((current) => ({ artActivityDates: withToday(current.artActivityDates) })),
       reset: () => {
-        setData(initialData());
-        setToast("Демо-данные восстановлены.");
+        setData(userId ? emptyData() : demoData());
+        setToast(userId ? "Данные аккаунта очищены." : "Демо-данные восстановлены.");
       },
-    }),
-    [data, toast],
-  );
+    };
+  }, [data, toast, userId]);
 
   if (syncState === "loading") {
     return <div className="auth-loading" role="status">Загружаем ваши записи…</div>;
@@ -493,11 +382,11 @@ export function StoreProvider({
   return (
     <Context.Provider value={value}>
       {children}
-      {syncState === "review" && localAtStart.current && (
+      {syncState === "review" && candidate && (
         <MigrationReview
-          data={localAtStart.current}
-          onImport={() => void completeImport(localAtStart.current!)}
-          onStartFresh={() => void completeImport(emptyData())}
+          data={candidate.data}
+          onImport={() => void completeImport(candidate.source, candidate.data)}
+          onStartFresh={() => void completeImport(null, emptyData())}
           busy={migrationBusy}
           error={migrationError}
         />

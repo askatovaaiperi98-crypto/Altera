@@ -463,6 +463,24 @@ export const ImportUserDataResponse = zod.object({
 
 
 /**
+ * @summary Check that browser records do not belong to another account
+ */
+export const checkUserDataImportBodyRecordIdsItemMax = 200;
+
+export const checkUserDataImportBodyRecordIdsMax = 20000;
+
+
+
+export const CheckUserDataImportBody = zod.object({
+  "recordIds": zod.array(zod.string().max(checkUserDataImportBodyRecordIdsItemMax)).max(checkUserDataImportBodyRecordIdsMax)
+})
+
+export const CheckUserDataImportResponse = zod.object({
+  "claimable": zod.boolean()
+})
+
+
+/**
  * @summary List published content for the site
  */
 export const listPublishedContentQueryAtlasFromYearMin = -100000;

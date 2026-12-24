@@ -126,6 +126,18 @@ export interface UserDataImport {
   data: UserData;
 }
 
+export interface ImportCheck {
+  /**
+     * @maxItems 20000
+     * @items.maxLength 200
+     */
+  recordIds: string[];
+}
+
+export interface ImportCheckResult {
+  claimable: boolean;
+}
+
 export interface UserDataResponse {
   data: UserData;
   /** @nullable */

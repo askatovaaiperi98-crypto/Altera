@@ -11,7 +11,6 @@ import "@/components/auth.css";
 import { Link, Route, Switch, useLocation, Router as WouterRouter } from "wouter";
 import BookMetadataPanel from "@/components/BookMetadataPanel";
 import Shell from "@/components/Shell";
-import ArtStreakCard from "@/components/ArtStreakCard";
 import PictureOfDay from "@/components/PictureOfDay";
 import ShelfManager from "@/components/ShelfManager";
 import AdminPanel from "@/components/AdminPanel";
@@ -36,7 +35,7 @@ if (!clerkPubKey) {
   throw new Error("Missing VITE_CLERK_PUBLISHABLE_KEY");
 }
 
-const Home=()=> <><Pages page="home"/><PictureOfDay/><ArtStreakCard/></>;
+const Home=()=> <><Pages page="home"/><PictureOfDay/></>;
 const Library=()=> <><Pages page="library"/><ShelfManager/></>;
 const AddBook=()=> <AddBookForm/>;
 const BookDetail=()=> <><Pages page="detail"/><BookMetadataPanel/></>;
@@ -48,7 +47,7 @@ const Renaissance=()=> <Pages page="renaissance"/>;
 const Quiz=()=> <Pages page="quiz"/>;
 const SearchPage=()=> <Pages page="search"/>;
 const Recommendations=()=> <Pages page="recommendations"/>;
-const Profile=()=> <><Pages page="profile"/><ArtStreakCard/></>;
+const Profile=()=> <Pages page="profile"/>;
 
 function Router() {
   return <RoutedErrorBoundary><Shell><Switch>

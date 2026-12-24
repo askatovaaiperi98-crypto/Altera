@@ -2,6 +2,7 @@ import { useState, type FormEvent } from "react";
 import { ArrowLeft, Check, Upload } from "lucide-react";
 import { Link, useLocation } from "wouter";
 import { makeId, useStore, type BookStatus } from "@/lib/store";
+import { localDate } from "@/lib/activity";
 
 type BookForm = {
   title: string;
@@ -101,7 +102,7 @@ export default function AddBookForm() {
       return;
     }
 
-    const today = new Date().toISOString().slice(0, 10);
+    const today = localDate();
     const book = {
       id: makeId(),
       title: form.title.trim(),
@@ -187,7 +188,7 @@ export default function AddBookForm() {
               <Upload size={15} /> {uploading ? "Загружаем…" : form.coverDataUrl ? "Заменить обложку" : "Загрузить изображение"}
               <input type="file" accept="image/*" hidden disabled={uploading} onChange={(event) => handleCover(event.target.files?.[0])} />
             </label>
-            <p className="subtitle cover-storage-note">Обложка будет сжата и сохранена только в этом браузере.</p>
+            <p className="subtitle cover-storage-note">{store.isAccount ? "Обложка будет сжата и сохранена в вашем аккаунте." : "Обложка будет сжата и сохранена только в этом браузере."}</p>
             {form.coverDataUrl && <img className="cover-preview" src={form.coverDataUrl} alt="Предпросмотр обложки книги" />}
           </div>
           <div className="span-2 add-book-actions">
